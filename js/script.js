@@ -53,7 +53,7 @@ import { initializeApp } from 'https://www.gstatic.com/firebasejs/10.14.1/fireba
         if (error.code === 'auth/network-request-failed') { err.textContent = 'Network error. Check your connection.'; }
         else { err.textContent = 'Invalid credentials. Please try again.'; }
         err.style.display = 'block';
-        btn.textContent = 'Login securely';
+        btn.innerHTML = '<i class="fa-solid fa-shield-halved"></i> Login Securely';
         btn.disabled = false;
       }
     });
@@ -167,10 +167,13 @@ import { initializeApp } from 'https://www.gstatic.com/firebasejs/10.14.1/fireba
 
     // ===== NAV =====
     function showPanel(id) {
+      if (typeof window.closePortalsDrawer === 'function') window.closePortalsDrawer();
       document.querySelectorAll('.panel').forEach(p => p.classList.remove('active'));
       document.querySelectorAll('.nav-tabs button').forEach(b => b.classList.remove('active'));
-      document.getElementById('panel-' + id).classList.add('active');
-      document.getElementById('tab-' + id).classList.add('active');
+      const panelEl = document.getElementById('panel-' + id);
+      const tabEl = document.getElementById('tab-' + id);
+      if (panelEl) panelEl.classList.add('active');
+      if (tabEl) tabEl.classList.add('active');
       if (id === 'dashboard') renderDash();
       if (id === 'students') renderStudents();
       if (id === 'fee-collect') { fcReset(); renderFcStudents(''); }
@@ -179,6 +182,18 @@ import { initializeApp } from 'https://www.gstatic.com/firebasejs/10.14.1/fireba
       if (id === 'fee-chart') renderFeeChart();
       if (id === 'gate-pass') renderGatePasses();
       if (id === 'trash') renderTrash();
+    }
+
+    function openClassStudents(cls) {
+      showPanel('students');
+      const fc = document.getElementById('filterClass');
+      if (fc) { fc.value = cls; renderStudents(); }
+    }
+
+    function openClassPrint(cls) {
+      showPanel('print');
+      const pc = document.getElementById('prClass');
+      if (pc) { pc.value = cls; renderPrint(); }
     }
 
     // ===== DASHBOARD =====
@@ -200,12 +215,45 @@ import { initializeApp } from 'https://www.gstatic.com/firebasejs/10.14.1/fireba
       const cm = ALL_MONTHS[now.getMonth()], cy = now.getFullYear();
       const mf = fees.filter(f => f.month === cm && String(f.year) === String(cy));
       const mAmt = mf.reduce((s, f) => s + (f.amount || 0) + (f.busPaid ? f.busAmount || 0 : 0) + (f.otherPaid ? f.otherAmount || 0 : 0) + (f.admPaid ? f.admAmount || 0 : 0), 0);
+      const paidThisMonthSet = new Set(mf.filter(f => f.amount > 0 && f.receipt).map(f => String(f.studentId)));
+      const paidThisMonthCount = students.filter(s => paidThisMonthSet.has(String(s.id))).length;
+      const pendingThisMonthCount = Math.max(0, students.length - paidThisMonthCount);
+      const busCount = students.filter(s => s.bus).length;
+      const selfCount = students.filter(s => !s.bus && (s.isSelfTransport || s.vehicle === 'self')).length;
+
       document.getElementById('dashStats').innerHTML =
-        '<div class="stat-card"><div class="sv">' + students.length + '</div><div class="sk">Students</div></div>' +
-        '<div class="stat-card green"><div class="sv">Rs.' + (totTuition + totBus + totOther + totAdm).toLocaleString('en-IN') + '</div><div class="sk">Total Collected</div></div>' +
-        '<div class="stat-card gold"><div class="sv">Rs.' + mAmt.toLocaleString('en-IN') + '</div><div class="sk">' + cm + ' ' + cy + '</div></div>' +
-        '<div class="stat-card teal"><div class="sv">' + students.filter(s => s.bus).length + '</div><div class="sk">Bus Students</div></div>' +
-        '<div class="stat-card purple"><div class="sv">' + fees.length + '</div><div class="sk">Fee Entries</div></div>';
+        '<div class="stat-card"><div class="sv">' + students.length + '</div><div class="sk">Total Students</div><div class="ssub">Active Register</div></div>' +
+        '<div class="stat-card green"><div class="sv">Rs.' + (totTuition + totBus + totOther + totAdm).toLocaleString('en-IN') + '</div><div class="sk">Total Collected</div><div class="ssub">' + fees.length + ' ledger records</div></div>' +
+        '<div class="stat-card gold"><div class="sv">Rs.' + mAmt.toLocaleString('en-IN') + '</div><div class="sk">' + cm + ' ' + cy + '</div><div class="ssub">' + paidThisMonthCount + ' paid this month</div></div>' +
+        '<div class="stat-card red"><div class="sv">' + pendingThisMonthCount + '</div><div class="sk">' + cm + ' Pending</div><div class="ssub">Of ' + students.length + ' students</div></div>' +
+        '<div class="stat-card teal"><div class="sv">' + busCount + '</div><div class="sk">Bus Students</div><div class="ssub">Self/Walk: ' + selfCount + '</div></div>' +
+        '<div class="stat-card purple"><div class="sv">' + _gatepasses.length + '</div><div class="sk">Gate Passes</div><div class="ssub">Issued records</div></div>';
+
+      const clsBreakdownEl = document.getElementById('dashClassBreakdown');
+      if (clsBreakdownEl) {
+        const clsOrder = ['KG-I', 'KG-II', '1st', '2nd', '3rd', '4th', '5th', '6th', '7th', '8th'];
+        const clsRows = clsOrder.map(clsName => {
+          const list = students.filter(s => normalizeClassName(s.cls || '') === clsName || s.cls === clsName);
+          if (!list.length) return '';
+          const cBus = list.filter(s => s.bus).length;
+          const cSelf = list.filter(s => !s.bus && (s.isSelfTransport || s.vehicle === 'self')).length;
+          const cPaid = list.filter(s => paidThisMonthSet.has(String(s.id))).length;
+          const pct = Math.round((cPaid / list.length) * 100);
+          return '<tr>' +
+            '<td data-label="Class"><span class="badge-cls">' + clsName + '</span></td>' +
+            '<td data-label="Students" style="font-weight:700">' + list.length + '</td>' +
+            '<td data-label="Bus">' + cBus + '</td>' +
+            '<td data-label="Self / Walk">' + cSelf + '</td>' +
+            '<td data-label="' + cm + ' Paid" style="font-weight:700;color:var(--green)">' + cPaid + ' / ' + list.length + '</td>' +
+            '<td data-label="Progress" style="min-width:130px"><div style="display:flex;align-items:center;gap:8px;width:100%"><div class="progress-track"><div class="progress-fill" style="width:' + pct + '%"></div></div><span style="font-size:0.75rem;font-weight:700;color:var(--muted)">' + pct + '%</span></div></td>' +
+            '<td data-label="Quick Actions" data-stack="true"><div style="display:flex;gap:6px;"><button type="button" class="btn btn-sm btn-outline" onclick="openClassStudents(\'' + clsName + '\')">Students</button><button type="button" class="btn btn-sm btn-outline" onclick="openClassPrint(\'' + clsName + '\')">Print</button></div></td>' +
+            '</tr>';
+        }).filter(Boolean).join('');
+        clsBreakdownEl.innerHTML = '<table class="mobile-cards-tbl"><thead><tr><th>Class</th><th>Students</th><th>Bus</th><th>Self/Walk</th><th>' + cm + ' Paid</th><th>Collection Progress</th><th>Quick Actions</th></tr></thead><tbody>' +
+          (clsRows || '<tr><td colspan="7" class="tbl-empty-cell" style="text-align:center;color:var(--muted);padding:18px">No students enrolled yet.</td></tr>') +
+          '</tbody></table>';
+      }
+
       document.getElementById('recentFeeBody').innerHTML = recentItems.slice(0, 10).map(r => {
         const s = students.find(x => String(x.id) === String(r.studentId) || String(x.pen) === String(r.studentId));
         const ib = r.type === 'Bus Fee';
@@ -218,20 +266,24 @@ import { initializeApp } from 'https://www.gstatic.com/firebasejs/10.14.1/fireba
         else badgeColor = 'background:#d1fae5;color:#065f46';
 
         return '<tr>' +
-          '<td style="white-space:nowrap;font-size:.76rem">' + (r.ts ? new Date(r.ts).toLocaleString('en-IN') : '-') + '</td>' +
-          '<td><b>' + (r.receipt || '-') + '</b></td>' +
-          '<td><span style="' + badgeColor + ';padding:2px 7px;border-radius:20px;font-size:.7rem;font-weight:700">' + r.type + '</span></td>' +
-          '<td>' + (s ? '<b>' + s.name + '</b>' : '?') + '</td>' +
-          '<td style="font-family:monospace;font-size:.74rem">' + (s ? s.pen : '') + '</td>' +
-          '<td>' + (s ? '<span class="badge-cls">' + s.cls + '</span>' : '') + '</td>' +
-          '<td>' + r.month + '</td><td>' + r.year + '</td>' +
-          '<td style="font-weight:700;color:' + (ib ? 'var(--teal)' : (io ? '#c2410c' : (ia ? '#6b21a8' : 'var(--green)'))) + '">Rs.' + r.amount + '</td>' +
+          '<td data-label="Date & Time" style="white-space:nowrap;font-size:.76rem">' + (r.ts ? new Date(r.ts).toLocaleString('en-IN') : '-') + '</td>' +
+          '<td data-label="Receipt #"><b>' + (r.receipt || '-') + '</b></td>' +
+          '<td data-label="Type"><span style="' + badgeColor + ';padding:2px 7px;border-radius:20px;font-size:.7rem;font-weight:700">' + r.type + '</span></td>' +
+          '<td data-label="Student">' + (s ? '<b>' + s.name + '</b>' : '?') + '</td>' +
+          '<td data-label="PEN" style="font-family:monospace;font-size:.74rem">' + (s ? s.pen : '') + '</td>' +
+          '<td data-label="Class">' + (s ? '<span class="badge-cls">' + s.cls + '</span>' : '') + '</td>' +
+          '<td data-label="Month">' + r.month + '</td><td data-label="Year">' + r.year + '</td>' +
+          '<td data-label="Amount" style="font-weight:700;color:' + (ib ? 'var(--teal)' : (io ? '#c2410c' : (ia ? '#6b21a8' : 'var(--green)'))) + '">Rs.' + r.amount + '</td>' +
           '</tr>';
-      }).join('') || '<tr><td colspan="9" style="text-align:center;color:var(--muted);padding:22px">No fee entries yet.</td></tr>';
+      }).join('') || '<tr><td colspan="9" class="tbl-empty-cell" style="text-align:center;color:var(--muted);padding:22px">No fee entries yet.</td></tr>';
       const nb = students.filter(s => !s.bus);
       document.getElementById('busSummary').innerHTML =
-        '<b style="color:var(--teal)">Availing Bus: </b>' + students.filter(s => s.bus).length + ' &nbsp;|&nbsp; <b>Not Availing: </b>' + nb.length +
-        (students.filter(s => s.bus).length ? '<br/><b>Bus Students: </b>' + students.filter(s => s.bus).map(s => s.name + ' (' + s.cls + ')').join(', ') : '');
+        '<div style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:12px;">' +
+        '<div style="padding:8px;border-radius:8px;background:var(--green-bg);border:1px solid var(--green-border);text-align:center;"><div style="font-weight:800;font-size:1.1rem;color:var(--green);">' + busCount + '</div><div style="font-size:0.7rem;color:var(--muted);font-weight:700;">AVAILING BUS</div></div>' +
+        '<div style="padding:8px;border-radius:8px;background:var(--red-bg);border:1px solid var(--red-border);text-align:center;"><div style="font-weight:800;font-size:1.1rem;color:var(--red);">' + selfCount + '</div><div style="font-size:0.7rem;color:var(--muted);font-weight:700;">SELF / WALK</div></div>' +
+        '<div style="padding:8px;border-radius:8px;background:var(--surface-subtle);border:1px solid var(--border);text-align:center;"><div style="font-weight:800;font-size:1.1rem;color:var(--navy);">' + nb.length + '</div><div style="font-size:0.7rem;color:var(--muted);font-weight:700;">NON-BUS</div></div>' +
+        '</div>' +
+        (busCount ? '<div style="max-height:200px;overflow-y:auto;font-size:0.8rem;color:var(--text-secondary);"><b>Bus Students:</b> ' + students.filter(s => s.bus).map(s => s.name + ' (' + s.cls + ')').join(', ') + '</div>' : '<span style="color:var(--muted);">No bus students registered.</span>');
     }
 
     // ===== FEE HISTORY =====
@@ -274,16 +326,16 @@ import { initializeApp } from 'https://www.gstatic.com/firebasejs/10.14.1/fireba
         else badgeColor = 'background:#d1fae5;color:#065f46';
 
         return '<tr>' +
-          '<td style="white-space:nowrap;font-size:.76rem">' + (r.ts ? new Date(r.ts).toLocaleString('en-IN') : '-') + '</td>' +
-          '<td><b>' + (r.receipt || '-') + '</b></td>' +
-          '<td><span style="' + badgeColor + ';padding:2px 7px;border-radius:20px;font-size:.7rem;font-weight:700">' + r.type + '</span></td>' +
-          '<td>' + (s ? '<b>' + s.name + '</b>' : '?') + '</td>' +
-          '<td style="font-family:monospace;font-size:.74rem">' + (s ? s.pen : '') + '</td>' +
-          '<td>' + (s ? '<span class="badge-cls">' + s.cls + '</span>' : '') + '</td>' +
-          '<td>' + r.month + '</td><td>' + r.year + '</td>' +
-          '<td style="font-weight:700;color:' + (ib ? 'var(--teal)' : (io ? '#c2410c' : (ia ? '#6b21a8' : 'var(--green)'))) + '">Rs.' + r.amount + '</td>' +
+          '<td data-label="Date & Time" style="white-space:nowrap;font-size:.76rem">' + (r.ts ? new Date(r.ts).toLocaleString('en-IN') : '-') + '</td>' +
+          '<td data-label="Receipt #"><b>' + (r.receipt || '-') + '</b></td>' +
+          '<td data-label="Type"><span style="' + badgeColor + ';padding:2px 7px;border-radius:20px;font-size:.7rem;font-weight:700">' + r.type + '</span></td>' +
+          '<td data-label="Student">' + (s ? '<b>' + s.name + '</b>' : '?') + '</td>' +
+          '<td data-label="PEN" style="font-family:monospace;font-size:.74rem">' + (s ? s.pen : '') + '</td>' +
+          '<td data-label="Class">' + (s ? '<span class="badge-cls">' + s.cls + '</span>' : '') + '</td>' +
+          '<td data-label="Month">' + r.month + '</td><td data-label="Year">' + r.year + '</td>' +
+          '<td data-label="Amount" style="font-weight:700;color:' + (ib ? 'var(--teal)' : (io ? '#c2410c' : (ia ? '#6b21a8' : 'var(--green)'))) + '">Rs.' + r.amount + '</td>' +
           '</tr>';
-      }).join('') || '<tr><td colspan="9" style="text-align:center;color:var(--muted);padding:22px">No fee history found.</td></tr>';
+      }).join('') || '<tr><td colspan="9" class="tbl-empty-cell" style="text-align:center;color:var(--muted);padding:22px">No fee history found.</td></tr>';
     }
 
     // ===== SIBLING VERIFICATION =====
@@ -332,47 +384,51 @@ import { initializeApp } from 'https://www.gstatic.com/firebasejs/10.14.1/fireba
         const mq = !q || s.name.toLowerCase().includes(q) || (s.pen || '').toLowerCase().includes(q) || normSCls.toLowerCase().includes(q) || (s.cls || '').toLowerCase().includes(q) || (s.father || '').toLowerCase().includes(q);
         return mq && (!cls || normSCls === normFilterCls || s.cls === cls) && (!bus || (bus === 'yes' ? s.bus : !s.bus));
       }).sort((a, b) => (Number(a.serial) || 0) - (Number(b.serial) || 0));
+      const metaEl = document.getElementById('studentsMetaCount');
+      if (metaEl) metaEl.textContent = 'Showing ' + filtered.length + ' of ' + students.length + ' students';
       document.getElementById('studentsBody').innerHTML = filtered.map((s, idx) => {
         const f = calcFee(s);
         const srVal = typeof s.serial === 'number' && s.serial > 0 ? s.serial : (idx + 1);
         return '<tr>' +
-          '<td style="text-align:center"><input type="number" value="' + srVal + '" min="1" max="' + students.length + '" style="width:48px;text-align:center;font-weight:bold;padding:3px;border:1px solid #cbd5e1;border-radius:6px;outline:none;" onkeydown="if(event.key===\'Enter\'){this.blur();}" onchange="changeStudentSr(\'' + s.id + '\', this.value)" title="Sr. No. edit करें और Enter दबाएं" /></td>' +
-          '<td>' +
-          '<div style="font-size:1.1em;font-weight:700;color:#000;margin-bottom:4px;">' + s.name + '</div>' +
-          '<div style="font-family:monospace;font-size:0.85rem;color:#555;">PEN: ' + (s.pen || '-') + ' | DOB: ' + (s.dob ? new Date(s.dob).toLocaleDateString('en-IN') : '-') + '</div>' +
+          '<td data-label="Sr. No." style="text-align:center"><input type="number" class="inp-sr" value="' + srVal + '" min="1" max="' + students.length + '" onkeydown="if(event.key===\'Enter\'){this.blur();}" onchange="changeStudentSr(\'' + s.id + '\', this.value)" title="Sr. No. edit करें और Enter दबाएं" /></td>' +
+          '<td data-label="Student" data-stack="true">' +
+          '<div class="stu-name-main">' + s.name + '</div>' +
+          '<div class="stu-sub-meta mono">PEN: ' + (s.pen || '-') + ' | DOB: ' + (s.dob ? new Date(s.dob).toLocaleDateString('en-IN') : '-') + '</div>' +
           '</td>' +
-          '<td>' +
-          '<div style="font-size:1.1em;font-weight:700;color:#000;margin-bottom:4px;">' + (s.father || '-') + '</div>' +
-          '<div style="font-size:0.85rem;color:#555;">Mob: ' + (s.mobile || '-') + ' | Sib: ' + getSiblingDisplay(s) + '</div>' +
+          '<td data-label="Family" data-stack="true">' +
+          '<div class="stu-name-main">' + (s.father || '-') + '</div>' +
+          '<div class="stu-sub-meta">Mob: ' + (s.mobile || '-') + ' | Sib: ' + getSiblingDisplay(s) + '</div>' +
           '</td>' +
-          '<td>' +
-          '<div style="margin-bottom:6px;"><span class="badge-cls">' + (s.cls || '-') + '</span></div>' +
-          '<div>' + (s.bus ? '<span class="badge-bus yes">Bus: Yes</span>' : ((s.isSelfTransport || s.vehicle === 'self') ? '<span class="badge-bus" style="background:#ffe4e6;color:#be123c;border:1px solid #fecdd3;">🚶 पैदल/निजी (बटालियन बाहर)</span>' : '<span class="badge-bus no">Bus: No</span>')) + '</div>' +
-          '</td>' +
-          '<td>' +
-          '<div style="font-weight:700;color:var(--green);margin-bottom:6px;">Monthly Fee: Rs.' + f.net + '</div>' +
-          '<div style="display:flex;gap:4px;">' +
-          '<input type="number" value="' + (s.totalAdv || '') + '" onchange="saveField(\'' + s.id + '\', \'totalAdv\', this.value ? Number(this.value) : null)" style="width:75px;padding:4px;font-size:0.9rem;font-weight:bold;color:#0f5132;background-color:#d1e7dd;border:2px solid #198754;border-radius:6px;outline:none;" placeholder="Adv." />' +
-          '<input type="number" value="' + (s.dueShort || '') + '" onchange="saveField(\'' + s.id + '\', \'dueShort\', this.value ? Number(this.value) : null)" style="width:75px;padding:4px;font-size:0.9rem;font-weight:bold;color:#842029;background-color:#f8d7da;border:2px solid #dc3545;border-radius:6px;outline:none;" placeholder="Due" />' +
+          '<td data-label="Class & Transport">' +
+          '<div style="display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end;">' +
+          '<span class="badge-cls">' + (s.cls || '-') + '</span>' +
+          (s.bus ? '<span class="badge-bus yes">Bus: Yes</span>' : ((s.isSelfTransport || s.vehicle === 'self') ? '<span class="badge-bus self">पैदल/निजी (बटालियन बाहर)</span>' : '<span class="badge-bus no">Bus: No</span>')) +
           '</div>' +
           '</td>' +
-          '<td>' +
-          '<div style="margin-bottom:6px;display:flex;align-items:center;gap:6px;font-size:0.9rem;font-weight:600;color:#444;">' +
-          '<input type="checkbox" ' + (s.feeCard ? 'checked' : '') + ' onchange="saveField(\'' + s.id + '\', \'feeCard\', this.checked)" style="width:16px;height:16px;cursor:pointer;" /> <label style="cursor:pointer" onclick="this.previousElementSibling.click()">Fee Card Submitted</label>' +
-          '</div>' +
-          '<div style="display:flex;gap:4px;align-items:center;">' +
-          '<input type="text" id="rem_' + s.id + '" value="' + (s.remark || '').replace(/"/g, '&quot;') + '" onchange="saveField(\'' + s.id + '\', \'remark\', this.value)" style="width:120px;padding:4px;font-size:0.9rem;font-weight:bold;color:#856404;background-color:#fff3cd;border:2px solid #ffc107;border-radius:6px;outline:none;" placeholder="Remark..." />' +
-          '<button class="btn btn-sm btn-outline" style="padding:4px 8px;font-size:0.75rem;line-height:1" onclick="saveField(\'' + s.id + '\', \'remark\', document.getElementById(\'rem_' + s.id + '\').value)">Save</button>' +
+          '<td data-label="Fee Status" data-stack="true">' +
+          '<div style="font-weight:700;color:var(--green);">Monthly Fee: Rs.' + f.net + '</div>' +
+          '<div class="inline-fee-inputs">' +
+          '<input type="number" class="inp-adv" value="' + (s.totalAdv || '') + '" onchange="saveField(\'' + s.id + '\', \'totalAdv\', this.value ? Number(this.value) : null)" placeholder="Adv." />' +
+          '<input type="number" class="inp-due" value="' + (s.dueShort || '') + '" onchange="saveField(\'' + s.id + '\', \'dueShort\', this.value ? Number(this.value) : null)" placeholder="Due" />' +
           '</div>' +
           '</td>' +
-          '<td class="no-print"><div style="display:grid;grid-template-columns:1fr 1fr;gap:4px;">' +
-          '<button class="btn btn-sm btn-outline" style="width:65px;" onclick="viewStudent(\'' + s.id + '\')">View</button>' +
-          '<button class="btn btn-sm btn-gold" style="width:65px;" onclick="openFeeFor(\'' + s.id + '\')">Fee</button>' +
-          '<button class="btn btn-sm btn-primary" style="width:65px;" onclick="editStudent(\'' + s.id + '\')">Edit</button>' +
-          '<button class="btn btn-sm btn-danger" style="width:65px;" onclick="delStudent(\'' + s.id + '\')">Del</button>' +
-          '<button class="btn btn-sm btn-success" style="grid-column:1/-1;" onclick="openGatePassModal(\'' + s.id + '\')">Gate Pass</button>' +
+          '<td data-label="Remark & Card" data-stack="true">' +
+          '<div style="margin-bottom:6px;display:flex;align-items:center;gap:6px;font-size:0.8rem;font-weight:600;color:var(--text-secondary);">' +
+          '<input type="checkbox" ' + (s.feeCard ? 'checked' : '') + ' onchange="saveField(\'' + s.id + '\', \'feeCard\', this.checked)" style="width:16px;height:16px;cursor:pointer;accent-color:var(--blue);" /> <label style="cursor:pointer;text-transform:none;letter-spacing:0;" onclick="this.previousElementSibling.click()">Fee Card Submitted</label>' +
+          '</div>' +
+          '<div style="display:flex;gap:6px;align-items:center;">' +
+          '<input type="text" class="inp-rem" id="rem_' + s.id + '" value="' + (s.remark || '').replace(/"/g, '&quot;') + '" onchange="saveField(\'' + s.id + '\', \'remark\', this.value)" placeholder="Remark..." />' +
+          '<button type="button" class="btn btn-sm btn-outline" style="padding:5px 10px;" onclick="saveField(\'' + s.id + '\', \'remark\', document.getElementById(\'rem_' + s.id + '\').value)">Save</button>' +
+          '</div>' +
+          '</td>' +
+          '<td data-label="Actions" data-stack="true" class="no-print"><div class="stu-actions-grid">' +
+          '<button type="button" class="btn btn-sm btn-outline" onclick="viewStudent(\'' + s.id + '\')">View</button>' +
+          '<button type="button" class="btn btn-sm btn-gold" onclick="openFeeFor(\'' + s.id + '\')">Fee</button>' +
+          '<button type="button" class="btn btn-sm btn-primary" onclick="editStudent(\'' + s.id + '\')">Edit</button>' +
+          '<button type="button" class="btn btn-sm btn-danger" onclick="delStudent(\'' + s.id + '\')">Del</button>' +
+          '<button type="button" class="btn btn-sm btn-success btn-full" onclick="openGatePassModal(\'' + s.id + '\')">Gate Pass</button>' +
           '</div></td></tr>';
-      }).join('') || '<tr><td colspan="7" style="text-align:center;color:var(--muted);padding:22px">No students found.</td></tr>';
+      }).join('') || '<tr><td colspan="7" class="tbl-empty-cell" style="text-align:center;color:var(--muted);padding:22px">No students found.</td></tr>';
     }
 
     async function changeStudentSr(id, newSrStr) {
@@ -452,7 +508,7 @@ import { initializeApp } from 'https://www.gstatic.com/firebasejs/10.14.1/fireba
       } catch (err) {
         toast('Error: ' + err.message, 'error');
       } finally {
-        btn.disabled = false; btn.textContent = 'ðŸ’¾ Save Student';
+        btn.disabled = false; btn.innerHTML = '<i class="fa-solid fa-floppy-disk"></i> Save Student';
       }
     });
 
@@ -1139,7 +1195,14 @@ import { initializeApp } from 'https://www.gstatic.com/firebasejs/10.14.1/fireba
     function togglePrintFieldsBox() {
       const box = document.getElementById('printFieldsBox');
       if (box) {
-        box.style.display = box.style.display === 'block' ? 'none' : 'block';
+        box.classList.toggle('open');
+      }
+    }
+
+    function updatePrintFieldsCount() {
+      const countEl = document.getElementById('printFieldsCount');
+      if (countEl) {
+        countEl.textContent = document.querySelectorAll('.pr-field-cb:checked').length;
       }
     }
 
@@ -1151,6 +1214,7 @@ import { initializeApp } from 'https://www.gstatic.com/firebasejs/10.14.1/fireba
         else if (mode === 'none') cb.checked = false;
         else if (mode === 'default') cb.checked = defaults.includes(cb.value);
       });
+      updatePrintFieldsCount();
       renderPrint();
     }
 
@@ -1166,6 +1230,7 @@ import { initializeApp } from 'https://www.gstatic.com/firebasejs/10.14.1/fireba
     }
 
     function renderPrint() {
+      updatePrintFieldsCount();
       const view = document.getElementById('prView').value, cls = document.getElementById('prClass').value;
       const month = document.getElementById('prMonth').value, year = document.getElementById('prYear').value;
       const sortClass = document.getElementById('prSortClass')?.value;
@@ -1224,7 +1289,8 @@ import { initializeApp } from 'https://www.gstatic.com/firebasejs/10.14.1/fireba
           '</tbody></table></div></div>';
       } else if (view === 'monthly-register') {
         const fees = [..._fees].filter(f => String(f.year) === String(year));
-        const gt = fees.reduce((s, f) => s + (f.amount || 0) + (f.busPaid ? f.busAmount || 0 : 0), 0);
+        const studentIdSet = new Set(students.map(s => s.id));
+        const gt = fees.filter(f => studentIdSet.has(f.studentId)).reduce((s, f) => s + (f.amount || 0) + (f.busPaid ? f.busAmount || 0 : 0) + (f.otherPaid ? f.otherAmount || 0 : 0) + (f.admPaid ? f.admAmount || 0 : 0), 0);
 
         const q1 = [0, 1, 2];
         const q2 = [3, 4, 5];
@@ -1233,7 +1299,7 @@ import { initializeApp } from 'https://www.gstatic.com/firebasejs/10.14.1/fireba
 
         const ADM_FEE = 2000; // Set admission fee amount here if needed
 
-        document.getElementById('printArea').innerHTML = '<link rel="stylesheet" href="css/style.css" /><div class="print-card">' +
+        document.getElementById('printArea').innerHTML = '<div class="print-card">' +
           '<div class="pr-hdr">' + hdr + '<h2>MONTHLY FEE REGISTER &ndash; ' + year + (cls ? ' | Class ' + cls : '') + '</h2>' +
           '<p>Generated: ' + new Date().toLocaleString('en-IN') + ' | Students: ' + students.length + '</p></div>' +
           '<div class="reg-wrap"><table class="reg-table"><thead>' +
@@ -1450,11 +1516,11 @@ import { initializeApp } from 'https://www.gstatic.com/firebasejs/10.14.1/fireba
       // --- Step 1: Clone the element completely ---
       const clone = element.cloneNode(true);
 
-      // Place clone securely behind other elements but at 0,0 so html2canvas captures it perfectly
+      // Place clone securely off-screen so html2canvas captures it cleanly without flashing
       Object.assign(clone.style, {
         position: 'fixed',
         top: '0',
-        left: '0',
+        left: '-10000px',
         width: Math.max(element.scrollWidth, 800) + 'px',
         height: 'auto',
         overflow: 'visible',
@@ -1474,7 +1540,7 @@ import { initializeApp } from 'https://www.gstatic.com/firebasejs/10.14.1/fireba
       // --- Step 3: Allow a small delay so images / fonts finish rendering ---
       setTimeout(() => {
         html2canvas(clone, {
-          scale: 2,        // 2Ã— for crisp text
+          scale: 2,        // 2x for crisp text
           useCORS: true,
           allowTaint: true,
           scrollX: 0,
@@ -1530,7 +1596,7 @@ import { initializeApp } from 'https://www.gstatic.com/firebasejs/10.14.1/fireba
           toast('PDF Error: ' + err.message, 'error');
         });
 
-      }, 500); // 500 ms â€” gives complex rowspan tables time to fully paint
+      }, 500); // 500 ms -- gives complex rowspan tables time to fully paint
     }
 
 
@@ -1603,20 +1669,20 @@ import { initializeApp } from 'https://www.gstatic.com/firebasejs/10.14.1/fireba
       
       document.getElementById('gatePassBody').innerHTML = filtered.map(gp => {
         return '<tr>' +
-          '<td style="white-space:nowrap;font-size:.76rem">' + new Date(gp.ts).toLocaleString('en-IN') + '</td>' +
-          '<td><b>' + gp.passNo + '</b></td>' +
-          '<td><b>' + gp.studentName + '</b><br><span style="font-size:.7rem;color:var(--muted)">PEN: ' + (gp.pen || '-') + '</span></td>' +
-          '<td><span class="badge-cls">' + (gp.cls || '-') + '</span></td>' +
-          '<td>' + gp.pickup + '</td>' +
-          '<td>' + gp.drop + '</td>' +
-          '<td>' + gp.driver + '</td>' +
-          '<td>' + gp.vehicle + '</td>' +
-          '<td><div style="display:flex;gap:4px">' +
-          '<button class="btn btn-sm btn-gold" onclick="printOldGatePass(\'' + gp.id + '\')">Print</button>' +
-          '<button class="btn btn-sm btn-danger" onclick="deleteGatePass(\'' + gp.id + '\')">Del</button>' +
+          '<td data-label="Date & Time" style="white-space:nowrap;font-size:.76rem">' + new Date(gp.ts).toLocaleString('en-IN') + '</td>' +
+          '<td data-label="Pass No."><b>' + gp.passNo + '</b></td>' +
+          '<td data-label="Student"><b>' + gp.studentName + '</b><br><span style="font-size:.7rem;color:var(--muted)">PEN: ' + (gp.pen || '-') + '</span></td>' +
+          '<td data-label="Class"><span class="badge-cls">' + (gp.cls || '-') + '</span></td>' +
+          '<td data-label="Pickup">' + gp.pickup + '</td>' +
+          '<td data-label="Drop">' + gp.drop + '</td>' +
+          '<td data-label="Driver">' + gp.driver + '</td>' +
+          '<td data-label="Vehicle No.">' + gp.vehicle + '</td>' +
+          '<td data-label="Actions" data-stack="true"><div style="display:flex;gap:6px">' +
+          '<button type="button" class="btn btn-sm btn-gold" onclick="printOldGatePass(\'' + gp.id + '\')">Print</button>' +
+          '<button type="button" class="btn btn-sm btn-danger" onclick="deleteGatePass(\'' + gp.id + '\')">Del</button>' +
           '</div></td>' +
           '</tr>';
-      }).join('') || '<tr><td colspan="9" style="text-align:center;color:var(--muted);padding:22px">No gate passes found.</td></tr>';
+      }).join('') || '<tr><td colspan="9" class="tbl-empty-cell" style="text-align:center;color:var(--muted);padding:22px">No gate passes found.</td></tr>';
     }
 
     async function deleteGatePass(id) {
@@ -1688,18 +1754,18 @@ import { initializeApp } from 'https://www.gstatic.com/firebasejs/10.14.1/fireba
         const delDate = new Date(s.deletedAt).toLocaleDateString('en-IN') + ' ' + new Date(s.deletedAt).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' });
 
         return '<tr>' +
-          '<td>' + (idx + 1) + '</td>' +
-          '<td>' + (s.pen || '-') + '</td>' +
-          '<td><b>' + s.name + '</b></td>' +
-          '<td><span class="badge-cls">' + (s.cls || '-') + '</span></td>' +
-          '<td>' + delDate + '</td>' +
-          '<td style="color:var(--red);font-weight:600">' + daysLeft + ' days</td>' +
-          '<td><div style="display:flex;gap:6px">' +
-          '<button class="btn btn-sm btn-outline" onclick="restoreStudent(\'' + s.id + '\')" style="color:var(--green);border-color:var(--green)">Restore</button>' +
-          '<button class="btn btn-sm btn-danger" onclick="hardDeleteStudent(\'' + s.id + '\')">Delete Permanently</button>' +
+          '<td data-label="Sr. No.">' + (idx + 1) + '</td>' +
+          '<td data-label="PEN">' + (s.pen || '-') + '</td>' +
+          '<td data-label="Student"><b>' + s.name + '</b></td>' +
+          '<td data-label="Class"><span class="badge-cls">' + (s.cls || '-') + '</span></td>' +
+          '<td data-label="Deleted Date">' + delDate + '</td>' +
+          '<td data-label="Days Left" style="color:var(--red);font-weight:600">' + daysLeft + ' days</td>' +
+          '<td data-label="Action" data-stack="true"><div style="display:flex;gap:6px;flex-wrap:wrap">' +
+          '<button type="button" class="btn btn-sm btn-outline" onclick="restoreStudent(\'' + s.id + '\')" style="color:var(--green);border-color:var(--green)">Restore</button>' +
+          '<button type="button" class="btn btn-sm btn-danger" onclick="hardDeleteStudent(\'' + s.id + '\')">Delete Permanently</button>' +
           '</div></td>' +
           '</tr>';
-      }).join('') || '<tr><td colspan="7" style="text-align:center;color:var(--muted);padding:22px">Recycle Bin is empty.</td></tr>';
+      }).join('') || '<tr><td colspan="7" class="tbl-empty-cell" style="text-align:center;color:var(--muted);padding:22px">Recycle Bin is empty.</td></tr>';
     }
     async function restoreStudent(id) {
       if (!confirm('Are you sure you want to restore this student?')) return;
@@ -1818,7 +1884,8 @@ import { initializeApp } from 'https://www.gstatic.com/firebasejs/10.14.1/fireba
     }
 
     // ===== EXPOSE TO WINDOW (for HTML onclick) =====
-    window.showPanel = showPanel; window.renderStudents = renderStudents; window.exportCSV = exportCSV; window.renderFeeHistory = renderFeeHistory;
+    window.showPanel = showPanel; window.openClassStudents = openClassStudents; window.openClassPrint = openClassPrint;
+    window.renderStudents = renderStudents; window.exportCSV = exportCSV; window.renderFeeHistory = renderFeeHistory;
     window.openModal = openModal; window.closeModal = closeModal; window.viewStudent = viewStudent;
     window.editStudent = editStudent; window.delStudent = delStudent; window.openFeeFor = openFeeFor;
     window.fcFilter = fcFilter; window.selectStudent = selectStudent; window.renderFcStudents = renderFcStudents;

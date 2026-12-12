@@ -65,7 +65,12 @@
    */
   function collectHeadFontLinks() {
     if (typeof document === 'undefined') return '';
+    // Keep only external Google Fonts links; skip local relative css/*.css links that fail inside standalone Downloads
     const links = Array.from(document.querySelectorAll('link[rel="stylesheet"], link[rel="preconnect"]'))
+      .filter(el => {
+        const href = el.getAttribute('href') || '';
+        return href.startsWith('https://fonts.googleapis.com') || href.startsWith('https://fonts.gstatic.com');
+      })
       .map(el => el.outerHTML)
       .join('\n');
     return links;
@@ -159,9 +164,9 @@
     // If a single container was provided that has multiple visible pages/sheets, expand them
     if (list.length === 1) {
       const subPages = Array.from(list[0].querySelectorAll(
-        '.a4-page:not(.hidden), .a4-document:not(.hidden), .timetable-sheet:not(.hidden), .print-page-chunk:not(.hidden), .paper-sheet:not(.hidden), .canvas-page:not(.hidden)'
+        '.a4-landscape-page:not(.hidden), .a4-page:not(.hidden), .a4-document:not(.hidden), .timetable-sheet:not(.hidden), .print-page-chunk:not(.hidden), .paper-sheet:not(.hidden), .canvas-page:not(.hidden)'
       )).filter(p => !p.classList.contains('hidden') && p.offsetParent !== null);
-      if (subPages.length > 1) {
+      if (subPages.length > 0) {
         return subPages;
       }
     }
@@ -183,7 +188,7 @@
     const liveStyle = window.getComputedStyle(liveNode);
     if (!liveStyle) return;
 
-    if (liveStyle.display === 'none' || liveNode.classList.contains('hidden')) {
+    if (liveStyle.display === 'none' || liveNode.classList.contains('hidden') || liveNode.classList.contains('no-print') || liveNode.hasAttribute('data-no-print')) {
       cloneNode.setAttribute('data-word-remove', 'true');
       return;
     }
@@ -293,11 +298,23 @@
     }
 
     // 14. Margins for Headings and Paragraphs
-    if (['H1', 'H2', 'H3', 'H4', 'H5', 'H6', 'P'].includes(tagName)) {
+    if (['H1', 'H2', 'H3', 'H4', 'H5', 'H6', 'P', 'DIV'].includes(tagName)) {
       const mt = parseFloat(liveStyle.marginTop);
       const mb = parseFloat(liveStyle.marginBottom);
-      cloneNode.style.marginTop = !isNaN(mt) && mt > 0 ? (mt * 0.75).toFixed(1) + 'pt' : '0pt';
-      cloneNode.style.marginBottom = !isNaN(mb) && mb > 0 ? (mb * 0.75).toFixed(1) + 'pt' : '3.5pt';
+      const ml = parseFloat(liveStyle.marginLeft);
+      const mr = parseFloat(liveStyle.marginRight);
+      if (tagName !== 'DIV') {
+        cloneNode.style.marginTop = !isNaN(mt) && mt > 0 ? (mt * 0.75).toFixed(1) + 'pt' : '0pt';
+        cloneNode.style.marginBottom = !isNaN(mb) && mb > 0 ? (mb * 0.75).toFixed(1) + 'pt' : '3.5pt';
+      } else {
+        if (!isNaN(mt) && mt > 0) cloneNode.style.marginTop = (mt * 0.75).toFixed(1) + 'pt';
+        if (!isNaN(mb) && mb > 0) cloneNode.style.marginBottom = (mb * 0.75).toFixed(1) + 'pt';
+        if (!isNaN(ml) && ml > 0) cloneNode.style.marginLeft = (ml * 0.75).toFixed(1) + 'pt';
+        if (!isNaN(mr) && mr > 0) cloneNode.style.marginRight = (mr * 0.75).toFixed(1) + 'pt';
+      }
+    }
+    if (liveStyle.whiteSpace === 'pre-line' || liveStyle.whiteSpace === 'pre-wrap' || liveNode.classList.contains('whitespace-pre-line')) {
+      cloneNode.setAttribute('data-word-preline', '1');
     }
 
     // Walk children in parallel
@@ -392,39 +409,62 @@
       cloneTbl.style.msoTableRspace = '0pt';
       cloneTbl.style.tableLayout = 'fixed';
 
-      // Capture exact column percentage widths and insert <colgroup>
-      const liveThs = liveTbl.querySelectorAll('thead th, tr:first-child th, tr:first-child td');
-      const cloneThs = cloneTbl.querySelectorAll('thead th, tr:first-child th, tr:first-child td');
-      const tblWidth = liveTbl.offsetWidth || 1;
+      // Capture exact column percentage widths from live <colgroup> OR leaf row cells & insert <colgroup>
+      const liveCols = liveTbl.querySelectorAll('colgroup col');
+      const liveLeafRow = Array.from(liveTbl.querySelectorAll('tbody tr, thead tr'))
+        .sort((a, b) => b.cells.length - a.cells.length)[0];
+      const tblRectW = liveTbl.getBoundingClientRect().width || liveTbl.offsetWidth || 1;
+      const colWidthsPct = [];
 
-      const colgroup = document.createElement('colgroup');
+      if (liveCols.length > 0) {
+        let sumW = 0;
+        const rawW = Array.from(liveCols).map(col => {
+          const w = parseFloat(col.style.width) || col.getBoundingClientRect().width || 60;
+          sumW += w;
+          return w;
+        });
+        const denom = sumW > 0 ? sumW : tblRectW;
+        rawW.forEach(w => colWidthsPct.push(Math.max(1.5, +((w / denom) * 100).toFixed(2))));
+      } else if (liveLeafRow && liveLeafRow.cells.length > 0) {
+        Array.from(liveLeafRow.cells).forEach(cell => {
+          const span = Math.max(1, parseInt(cell.getAttribute('colspan') || '1', 10));
+          const cw = cell.getBoundingClientRect().width || cell.offsetWidth || (tblRectW / liveLeafRow.cells.length);
+          const each = Math.max(1.5, +(((cw / tblRectW) * 100) / span).toFixed(2));
+          for (let s = 0; s < span; s++) colWidthsPct.push(each);
+        });
+      }
 
-      if (liveThs.length > 0) {
-        let totalPct = 0;
-        const pctWidths = [];
-        for (let i = 0; i < liveThs.length; i++) {
-          const colW = liveThs[i].offsetWidth;
-          const pct = Math.max(4, Math.round((colW / tblWidth) * 100));
-          pctWidths.push(pct);
-          totalPct += pct;
+      if (colWidthsPct.length > 0) {
+        const curSum = colWidthsPct.reduce((a, b) => a + b, 0);
+        if (curSum > 0) {
+          colWidthsPct[colWidthsPct.length - 1] = +Math.max(1.5, colWidthsPct[colWidthsPct.length - 1] + (100 - curSum)).toFixed(2);
         }
-        if (totalPct > 0 && pctWidths.length > 0) {
-          pctWidths[pctWidths.length - 1] += (100 - totalPct);
-        }
-        for (let i = 0; i < cloneThs.length; i++) {
-          const wStr = pctWidths[i] + '%';
-          cloneThs[i].setAttribute('width', wStr);
-          cloneThs[i].style.width = wStr;
-
+        cloneTbl.querySelectorAll(':scope > colgroup').forEach(cg => cg.remove());
+        const colgroup = document.createElement('colgroup');
+        colWidthsPct.forEach(pct => {
+          const wStr = pct + '%';
           const col = document.createElement('col');
           col.setAttribute('width', wStr);
           col.style.width = wStr;
           colgroup.appendChild(col);
-        }
+        });
+        cloneTbl.insertBefore(colgroup, cloneTbl.firstChild);
       }
 
-      if (colgroup.children.length > 0 && !cloneTbl.querySelector('colgroup')) {
-        cloneTbl.insertBefore(colgroup, cloneTbl.firstChild);
+      // Preserve EXACT row heights (in pt) from live rows
+      const liveRows = liveTbl.querySelectorAll('tr');
+      const cloneRows = cloneTbl.querySelectorAll('tr');
+      const rCount = Math.min(liveRows.length, cloneRows.length);
+      for (let r = 0; r < rCount; r++) {
+        const lRow = liveRows[r];
+        const cRow = cloneRows[r];
+        const explicitH = parseFloat(lRow.style.height);
+        const rhPx = explicitH > 0 ? explicitH : (lRow.getBoundingClientRect().height || lRow.offsetHeight || 0);
+        if (rhPx > 0) {
+          const rhPt = (rhPx * 0.75).toFixed(1) + 'pt';
+          cRow.style.height = rhPt;
+          cRow.setAttribute('height', Math.round(rhPx));
+        }
       }
 
       // Preserve EXACT cell styles from live cells
@@ -443,20 +483,15 @@
           cCell.style.fontSize = (fs * 0.75).toFixed(1) + 'pt';
         }
 
-        // Font Weight
-        if (cStyle.fontWeight) {
-          cCell.style.fontWeight = cStyle.fontWeight;
-        }
+        // Font Weight & Style
+        if (cStyle.fontWeight) cCell.style.fontWeight = cStyle.fontWeight;
+        if (cStyle.fontStyle === 'italic') cCell.style.fontStyle = 'italic';
 
         // Font Family
-        if (cStyle.fontFamily) {
-          cCell.style.fontFamily = cStyle.fontFamily;
-        }
+        if (cStyle.fontFamily) cCell.style.fontFamily = cStyle.fontFamily;
 
         // Text Color
-        if (cStyle.color) {
-          cCell.style.color = cStyle.color;
-        }
+        if (cStyle.color) cCell.style.color = cStyle.color;
 
         // Background Color (preserve live table header & cell backgrounds)
         const bg = cStyle.backgroundColor;
@@ -464,18 +499,39 @@
           cCell.style.backgroundColor = bg;
         }
 
-        // Text Align
-        if (cStyle.textAlign) {
+        // Text Align & Vertical Align
+        if (cStyle.textAlign && cStyle.textAlign !== 'start') {
           cCell.style.textAlign = cStyle.textAlign;
           cCell.setAttribute('align', cStyle.textAlign);
         }
+        if (cStyle.verticalAlign) {
+          cCell.style.verticalAlign = cStyle.verticalAlign;
+          cCell.setAttribute('valign', cStyle.verticalAlign === 'middle' ? 'middle' : (cStyle.verticalAlign === 'bottom' ? 'bottom' : 'top'));
+        }
 
-        // Cell Borders (read from live cell!)
-        const bTopW = parseFloat(cStyle.borderTopWidth);
-        const bTopC = cStyle.borderTopColor;
-        const bWidth = bTopW > 0 ? Math.max(0.5, bTopW * 0.75).toFixed(1) + 'pt' : '0.5pt';
-        const bColor = bTopC && bTopC !== 'transparent' && bTopC !== 'rgba(0, 0, 0, 0)' ? bTopC : '#000000';
-        cCell.style.border = `${bWidth} solid ${bColor}`;
+        // Exact cell dimensions when explicitly sized
+        if (lCell.style.width) {
+          const cwPx = lCell.getBoundingClientRect().width || parseFloat(lCell.style.width);
+          if (cwPx > 0) cCell.style.width = ((cwPx / tblRectW) * 100).toFixed(2) + '%';
+        }
+        if (lCell.style.height) {
+          cCell.style.height = (parseFloat(lCell.style.height) * 0.75).toFixed(1) + 'pt';
+        }
+
+        // Cell Borders (per-side exact read from live cell!)
+        let hasAnySide = false;
+        ['Top', 'Right', 'Bottom', 'Left'].forEach(side => {
+          const bw = parseFloat(cStyle['border' + side + 'Width']);
+          const bs = cStyle['border' + side + 'Style'];
+          const bc = cStyle['border' + side + 'Color'];
+          if (bw > 0 && bs && bs !== 'none' && bc && bc !== 'transparent' && bc !== 'rgba(0, 0, 0, 0)') {
+            cCell.style['border' + side] = `${Math.max(0.5, bw * 0.75).toFixed(1)}pt ${bs} ${bc}`;
+            hasAnySide = true;
+          }
+        });
+        if (!hasAnySide) {
+          cCell.style.border = '0.5pt solid #000000';
+        }
 
         // Padding
         const pt = parseFloat(cStyle.paddingTop);
@@ -494,39 +550,104 @@
    * Always preserves the live computed font size, font family, and colors!
    */
   function transformFlexAndGridLayouts(clone) {
+    // (0) Official 3-Column School Letterhead (.official-letterhead) -> exact native Word table
+    clone.querySelectorAll('.official-letterhead').forEach(hdr => {
+      if (hdr.tagName === 'TABLE' || hdr.closest('table')) return;
+      const leftLogo = hdr.querySelector('.left-logo');
+      const center = hdr.querySelector('.letterhead-center');
+      const rightLogo = hdr.querySelector('.right-logo');
+      if (!leftLogo && !center && !rightLogo) return;
+
+      const tbl = document.createElement('table');
+      tbl.setAttribute('width', '100%');
+      tbl.setAttribute('border', '0');
+      tbl.setAttribute('cellspacing', '0');
+      tbl.setAttribute('cellpadding', '0');
+      tbl.setAttribute('style', 'width:100%;border:none;border-bottom:0.75pt solid #111111;border-collapse:collapse;margin-bottom:5pt;padding-bottom:3pt;');
+      const tr = document.createElement('tr');
+
+      const tdL = document.createElement('td');
+      tdL.setAttribute('align', 'center');
+      tdL.setAttribute('valign', 'middle');
+      tdL.setAttribute('style', 'width:14%;text-align:center;vertical-align:middle;border:none;padding:0;');
+      if (leftLogo) tdL.appendChild(leftLogo);
+
+      const tdC = document.createElement('td');
+      tdC.setAttribute('align', 'center');
+      tdC.setAttribute('valign', 'middle');
+      tdC.setAttribute('style', 'width:72%;text-align:center;vertical-align:middle;border:none;padding:0 4pt;');
+      if (center) {
+        const metaRow = center.querySelector('.letterhead-meta');
+        if (metaRow) {
+          const spans = Array.from(metaRow.children);
+          if (spans.length >= 2) {
+            const mTbl = document.createElement('table');
+            mTbl.setAttribute('width', '100%');
+            mTbl.setAttribute('border', '0');
+            mTbl.setAttribute('cellspacing', '0');
+            mTbl.setAttribute('cellpadding', '0');
+            mTbl.setAttribute('style', 'width:100%;border:none;border-top:0.75pt solid #111111;border-collapse:collapse;margin-top:3pt;');
+            const mTr = document.createElement('tr');
+            const mTd1 = document.createElement('td');
+            mTd1.setAttribute('align', 'left');
+            mTd1.setAttribute('style', 'width:50%;text-align:left;border:none;padding:2pt 0 0 0;font-size:7.5pt;font-weight:600;');
+            mTd1.appendChild(spans[0]);
+            const mTd2 = document.createElement('td');
+            mTd2.setAttribute('align', 'right');
+            mTd2.setAttribute('style', 'width:50%;text-align:right;border:none;padding:2pt 0 0 0;font-size:7.5pt;font-weight:600;');
+            mTd2.appendChild(spans[1]);
+            mTr.append(mTd1, mTd2);
+            mTbl.appendChild(mTr);
+            metaRow.parentNode.replaceChild(mTbl, metaRow);
+          }
+        }
+        tdC.appendChild(center);
+      }
+
+      const tdR = document.createElement('td');
+      tdR.setAttribute('align', 'center');
+      tdR.setAttribute('valign', 'middle');
+      tdR.setAttribute('style', 'width:14%;text-align:center;vertical-align:middle;border:none;padding:0;');
+      if (rightLogo) tdR.appendChild(rightLogo);
+
+      tr.append(tdL, tdC, tdR);
+      tbl.appendChild(tr);
+      hdr.parentNode.replaceChild(tbl, hdr);
+    });
+
     // (A) Top Header with 3 items: Left Logo + Center Title + Right Logo
     clone.querySelectorAll('.flex.items-center.justify-between, .flex.justify-between.items-center, [class*="justify-between"]').forEach(el => {
       if (el.tagName === 'TABLE' || el.closest('table')) return;
       if (el.id === 'signature-container' || el.closest('#signature-container') || el.querySelector('#doc-signature-block')) return;
 
       const children = Array.from(el.children).filter(c => !c.classList.contains('no-print') && c.getAttribute('data-word-remove') !== 'true');
-      
+      const inheritedCss = [
+        el.style.fontSize ? `font-size:${el.style.fontSize};` : '',
+        el.style.fontWeight ? `font-weight:${el.style.fontWeight};` : '',
+        el.style.color ? `color:${el.style.color};` : '',
+        el.style.lineHeight ? `line-height:${el.style.lineHeight};` : ''
+      ].join('');
+
       if (children.length === 3) {
+        const hasImgs = children.some(c => c.querySelector('img') || c.tagName === 'IMG');
+        const colW = hasImgs ? ['15%', '70%', '15%'] : ['36%', '44%', '20%'];
+        const colA = hasImgs ? ['center', 'center', 'center'] : ['left', 'center', 'right'];
+
         const tbl = document.createElement('table');
         tbl.setAttribute('width', '100%');
         tbl.setAttribute('border', '0');
         tbl.setAttribute('cellspacing', '0');
         tbl.setAttribute('cellpadding', '0');
-        tbl.setAttribute('style', 'width: 100%; border: none; border-collapse: collapse; margin-bottom: 4pt;');
+        tbl.setAttribute('style', `width: 100%; border: none; border-collapse: collapse; margin-bottom: 4pt; ${inheritedCss}`);
         const tr = document.createElement('tr');
 
-        // Left Logo (15%)
-        const td1 = document.createElement('td');
-        td1.setAttribute('style', 'width: 15%; text-align: center; vertical-align: middle; border: none; padding: 0;');
-        td1.appendChild(children[0]);
-        tr.appendChild(td1);
-
-        // Center Title (70%)
-        const td2 = document.createElement('td');
-        td2.setAttribute('style', 'width: 70%; text-align: center; vertical-align: middle; border: none; padding: 0 4pt;');
-        td2.appendChild(children[1]);
-        tr.appendChild(td2);
-
-        // Right Logo (15%)
-        const td3 = document.createElement('td');
-        td3.setAttribute('style', 'width: 15%; text-align: center; vertical-align: middle; border: none; padding: 0;');
-        td3.appendChild(children[2]);
-        tr.appendChild(td3);
+        children.forEach((child, idx) => {
+          const td = document.createElement('td');
+          td.setAttribute('align', colA[idx]);
+          td.setAttribute('style', `width: ${colW[idx]}; text-align: ${colA[idx]}; vertical-align: middle; border: none; padding: 0 2pt; ${inheritedCss}`);
+          td.appendChild(child);
+          tr.appendChild(td);
+        });
 
         tbl.appendChild(tr);
         el.parentNode.replaceChild(tbl, el);
@@ -540,17 +661,17 @@
         tbl.setAttribute('border', '0');
         tbl.setAttribute('cellspacing', '0');
         tbl.setAttribute('cellpadding', '0');
-        tbl.setAttribute('style', `width: 100%; border: none; ${bBottomStyle} border-collapse: collapse; margin-top: 2pt; margin-bottom: 4pt; padding-bottom: 3pt;`);
+        tbl.setAttribute('style', `width: 100%; border: none; ${bBottomStyle} border-collapse: collapse; margin-top: 2pt; margin-bottom: 4pt; padding-bottom: 3pt; ${inheritedCss}`);
         const tr = document.createElement('tr');
 
         const td1 = document.createElement('td');
         td1.setAttribute('align', 'left');
-        td1.setAttribute('style', 'border: none; text-align: left; vertical-align: middle; width: 50%; padding: 2pt 0 3pt 0;');
+        td1.setAttribute('style', `border: none; text-align: left; vertical-align: middle; width: 50%; padding: 2pt 0 3pt 0; ${inheritedCss}`);
         td1.appendChild(children[0]);
 
         const td2 = document.createElement('td');
         td2.setAttribute('align', 'right');
-        td2.setAttribute('style', 'border: none; text-align: right; vertical-align: middle; width: 50%; padding: 2pt 0 3pt 0;');
+        td2.setAttribute('style', `border: none; text-align: right; vertical-align: middle; width: 50%; padding: 2pt 0 3pt 0; ${inheritedCss}`);
         td2.appendChild(children[1]);
 
         tr.appendChild(td1);
@@ -1044,18 +1165,29 @@
    */
   function cleanInteractiveElements(clone) {
     clone.querySelectorAll(
-      '.no-print, [data-no-print], [data-word-remove="true"], button, input[type="file"], input[type="button"], input[type="submit"], script, noscript, .card-resize-handle, .drag-handle-bar, .drag-handle-pill, .modal, .overlay, .view-switch-bar, .table-edge-resizer-right, .table-edge-resizer-bottom, .table-corner-resizer, .table-resize-tooltip, .page-label, .add-box-controls, .add-container-btn, .box-control-btn'
+      '.no-print, [data-no-print], [data-word-remove="true"], button, input[type="file"], input[type="button"], input[type="submit"], script, noscript, .card-resize-handle, .drag-handle-bar, .drag-handle-pill, .modal, .overlay, .view-switch-bar, .table-edge-resizer-right, .table-edge-resizer-bottom, .table-corner-resizer, .table-resize-tooltip, .page-label, .add-box-controls, .add-container-btn, .box-control-btn, .msword-col-ruler, .msword-v-col-line, .table-mini-action-bar, .table-col-resizer, .table-row-resizer, .v4-row-grip, #canvasSelectionOverlay, .docx-bookmark-tag'
     ).forEach(el => el.remove());
+
+    // Strip contenteditable and temporary edit outlines from cloned content
+    clone.querySelectorAll('[contenteditable]').forEach(el => {
+      el.removeAttribute('contenteditable');
+      if (el.style) el.style.outline = 'none';
+    });
   }
 
   /**
    * Build complete Word document HTML wrapper with MSO Section styles & embedded web fonts
    */
   function buildWordDocumentHtml(bodyHtml, title, isLandscape, options) {
-    const baseFontSize = isLandscape ? '8.5pt' : '10pt';
-    const bodyLineHeight = isLandscape ? '1.25' : '1.35';
+    const baseFontSize = isLandscape ? '9pt' : '10.5pt';
+    const bodyLineHeight = isLandscape ? '1.3' : '1.38';
     const baseFont = detectDocumentBaseFont();
     const fontLinks = collectHeadFontLinks();
+    const wCm = ((options.pageWidthMm || (isLandscape ? 297 : 210)) / 10).toFixed(2);
+    const hCm = ((options.pageHeightMm || (isLandscape ? 210 : 297)) / 10).toFixed(2);
+    const wPt = ((options.pageWidthMm || (isLandscape ? 297 : 210)) * 2.83465).toFixed(1);
+    const hPt = ((options.pageHeightMm || (isLandscape ? 210 : 297)) * 2.83465).toFixed(1);
+    const mStrMm = options.pageMarginCss || (isLandscape ? '4mm 10mm 4mm 10mm' : '10mm 12mm 10mm 12mm');
 
     return `
       <html xmlns:o='urn:schemas-microsoft-com:office:office' xmlns:w='urn:schemas-microsoft-com:office:word' xmlns='http://www.w3.org/TR/REC-html40'>
@@ -1075,14 +1207,14 @@
         <![endif]-->
         <style>
           @page {
-            size: ${isLandscape ? '29.7cm 21.0cm' : '21.0cm 29.7cm'};
-            margin: ${isLandscape ? '8.0mm 10.0mm 8.0mm 10.0mm' : '12.0mm 14.0mm 12.0mm 14.0mm'};
+            size: ${wCm}cm ${hCm}cm;
+            margin: ${mStrMm};
             mso-page-orientation: ${isLandscape ? 'landscape' : 'portrait'};
           }
           @page Section1 {
-            size: ${isLandscape ? '841.9pt 595.3pt' : '595.3pt 841.9pt'};
+            size: ${wPt}pt ${hPt}pt;
             mso-page-orientation: ${isLandscape ? 'landscape' : 'portrait'};
-            margin: ${isLandscape ? '22.7pt 28.3pt 22.7pt 28.3pt' : '34.0pt 39.7pt 34.0pt 39.7pt'};
+            margin: ${mStrMm};
             mso-header-margin: 0pt;
             mso-footer-margin: 0pt;
             mso-paper-source: 0;
@@ -1123,14 +1255,14 @@
             vertical-align: middle;
           }
 
-          /* Containers Outline & Border No-Color */
-          .paper-sheet, .a4-sheet, .a4-document, .a4-page, .print-paper, 
+          /* Containers Outline No-Color (DO NOT touch cell borders!) */
+          .paper-sheet, .a4-sheet, .a4-document, .a4-page, .a4-landscape-page, .print-paper, 
           .timetable-sheet, .print-page-chunk, .doc-paper, .report-paper, 
           .sheet-container, .sheet-paper, .canvas-page, .receipt-card, 
           .letter-paper, #letterDocument, #letterDocumentPage2, #noticeDocument, 
           #letterDoc, #printSheet, #printArea, .a4-preview, .certificate-sheet, 
           .birthday-card, .pledge-container, #all-pages-wrapper, .report-inner, 
-          #report-page, .inner-border-canvas, [contenteditable="true"] {
+          #report-page, .inner-border-canvas, .table-drag-wrapper, .v4-table-wrapper {
             outline: none !important;
             outline-color: transparent !important;
             border: none !important;
@@ -1155,22 +1287,71 @@
   }
 
   /**
-   * Helper: Trigger download of UTF-8 BOM Blob
+   * Helper: Preserve newline breaks inside white-space: pre-line / pre-wrap blocks for Word HTML
    */
-  function downloadBlob(wordHtml, filename) {
-    const blob = new Blob(['\ufeff' + wordHtml], { type: 'application/msword;charset=utf-8;' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = filename;
-    document.body.appendChild(a);
-    a.click();
-    document.body.removeChild(a);
-    URL.revokeObjectURL(url);
+  function convertPreLineBreaks(root) {
+    root.querySelectorAll('[data-word-preline="1"], .whitespace-pre-line').forEach(el => {
+      el.removeAttribute('data-word-preline');
+      if (typeof document.createTreeWalker !== 'function') return;
+      const walker = document.createTreeWalker(el, 4 /* NodeFilter.SHOW_TEXT */);
+      const textNodes = [];
+      let n;
+      while ((n = walker.nextNode())) {
+        if (n.nodeValue && n.nodeValue.includes('\n')) textNodes.push(n);
+      }
+      textNodes.forEach(tn => {
+        const parts = tn.nodeValue.replace(/\r\n/g, '\n').split('\n');
+        const frag = document.createDocumentFragment();
+        parts.forEach((p, idx) => {
+          if (idx > 0) frag.appendChild(document.createElement('br'));
+          frag.appendChild(document.createTextNode(p));
+        });
+        tn.parentNode.replaceChild(frag, tn);
+      });
+    });
   }
 
   /**
-   * Master Export Function (100% WYSIWYG Precision Exporter)
+   * Helper: Trigger reliable file download (supports binary Blob / .docx / .doc with delayed URL revoke + DataURI fallback)
+   */
+  function downloadBlob(dataOrHtml, filename, mimeType) {
+    const blob = dataOrHtml instanceof Blob
+      ? dataOrHtml
+      : new Blob(['\ufeff' + dataOrHtml], { type: mimeType || 'application/msword;charset=utf-8;' });
+
+    try {
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = filename;
+      a.rel = 'noopener';
+      a.style.display = 'none';
+      document.body.appendChild(a);
+      a.click();
+      setTimeout(() => {
+        try { if (a.parentNode) a.parentNode.removeChild(a); } catch (_) { }
+        try { URL.revokeObjectURL(url); } catch (_) { }
+      }, 25000);
+      return;
+    } catch (_) {
+      // Restricted Android WebView fallback via Data URI
+      if (typeof FileReader !== 'undefined') {
+        const reader = new FileReader();
+        reader.onload = function () {
+          const a = document.createElement('a');
+          a.href = reader.result;
+          a.download = filename;
+          document.body.appendChild(a);
+          a.click();
+          setTimeout(() => { try { if (a.parentNode) a.parentNode.removeChild(a); } catch (_) { } }, 5000);
+        };
+        reader.readAsDataURL(blob);
+      }
+    }
+  }
+
+  /**
+   * Master Export Function (Genuine OOXML .docx default + 1:1 WYSIWYG .doc HTML fallback)
    */
   function exportElementToWord(elementOrIdOrArray, options = {}) {
     const sourceElements = resolveTargetElements(elementOrIdOrArray, options);
@@ -1185,8 +1366,38 @@
 
     const title = options.title || document.title || 'PMS Document';
     const isLandscape = detectIsLandscape(sourceElements[0], options);
-    const safeTitle = (options.filename || title).replace(/[^a-zA-Z0-9_\u0900-\u097F\s-]/g, '').trim().replace(/\s+/g, '_');
-    const filename = (safeTitle || 'PMS_Document') + '.doc';
+    const safeTitle = (options.filename || title).replace(/[^a-zA-Z0-9_\u0900-\u097F\s-]/g, '').trim().replace(/\s+/g, '_').replace(/\.(docx?|html?)$/i, '');
+    const useOoxml = options.format !== 'doc' && typeof window.buildOoxmlDocxBlob === 'function';
+    const filename = (safeTitle || 'PMS_Document') + (useOoxml ? '.docx' : '.doc');
+
+    if (useOoxml) {
+      const mountedCleanups = [];
+      try {
+        sourceElements.forEach(liveEl => {
+          if (liveEl && !liveEl.isConnected) {
+            const tempMount = document.createElement('div');
+            tempMount.style.cssText = 'position:absolute;left:-99999px;top:-99999px;visibility:hidden;';
+            tempMount.appendChild(liveEl);
+            document.body.appendChild(tempMount);
+            mountedCleanups.push(tempMount);
+          }
+        });
+        const docxBlob = window.buildOoxmlDocxBlob(sourceElements, options);
+        downloadBlob(docxBlob, filename);
+        const msg = `Word (.docx) फ़ाइल (${filename}) डाउनलोड हो गई! (Google Docs व MS Word Ready)`;
+        if (typeof window.showToast === 'function') window.showToast(msg, 'success');
+        else if (typeof window.showCustomDialog === 'function') window.showCustomDialog('सफलता', msg, 'success');
+        else if (typeof window.toast === 'function') window.toast(msg, 'success');
+        else if (typeof window.showLetterToast === 'function') window.showLetterToast(msg, 'success');
+        return;
+      } catch (ooxmlErr) {
+        console.warn('[PMS Word Export] OOXML build fell back to HTML .doc:', ooxmlErr);
+      } finally {
+        mountedCleanups.forEach(m => { try { if (m.parentNode) m.parentNode.removeChild(m); } catch (_) { } });
+      }
+    }
+
+    const fallbackFilename = (safeTitle || 'PMS_Document') + '.doc';
 
     const processedPagesHtml = [];
 
@@ -1207,28 +1418,60 @@
         document.body.appendChild(tempMount);
       }
 
-      // 1. Deep Clone
+      // 1. Deep Clone (1:1 child alignment with liveEl)
       const cloneEl = liveEl.cloneNode(true);
 
-      // 2. Transfer live DOM computed styles recursively (exact font sizes, fonts, styles)
+      // 2. Transfer live DOM computed styles recursively while tree structure matches 1:1
       transferComputedStyles(liveEl, cloneEl);
+      convertPreLineBreaks(cloneEl);
 
-      // 3. Convert form inputs / selects / textareas
+      // 3. Remove interactive chrome & non-printable helpers cleanly
+      cleanInteractiveElements(cloneEl);
+
+      // 4. Convert form inputs / selects / textareas
       convertFormElements(cloneEl);
 
-      // 4. Convert images to Base64 and assign rendered dimensions
+      // 5. Convert images (and inline SVG drawings cleanly when canvas available) to Base64
       convertImagesToBase64(liveEl, cloneEl);
+      cloneEl.querySelectorAll('.free-draw-svg').forEach(svgEl => {
+        if (!svgEl.children.length) { svgEl.remove(); return; }
+        try {
+          const vb = (svgEl.getAttribute('viewBox') || '0 0 1122 793').split(/\s+/).map(Number);
+          const sw = Math.round(vb[2] || 1122), sh = Math.round(vb[3] || 793);
+          const xml = new XMLSerializer().serializeToString(svgEl);
+          const svgUrl = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(xml);
+          const img = document.createElement('img');
+          img.src = svgUrl;
+          img.setAttribute('width', String(sw));
+          img.setAttribute('height', String(sh));
+          img.style.cssText = `position:absolute;left:0;top:0;width:${(sw * 0.75).toFixed(1)}pt;height:${(sh * 0.75).toFixed(1)}pt;pointer-events:none;`;
+          svgEl.parentNode.replaceChild(img, svgEl);
+        } catch (_) { }
+      });
 
-      // 5. Convert data tables (exact column widths & live cell styling)
+      // 6. Preserve Free-Float Boxes (Tap-to-Move text/signatures/notes/whiteouts) dimensions in pt
+      cloneEl.querySelectorAll('.free-float-box').forEach(box => {
+        const l = parseFloat(box.style.left);
+        const t = parseFloat(box.style.top);
+        const w = parseFloat(box.style.width);
+        const h = parseFloat(box.style.height);
+        if (Number.isFinite(l)) box.style.left = (l * 0.75).toFixed(1) + 'pt';
+        if (Number.isFinite(t)) box.style.top = (t * 0.75).toFixed(1) + 'pt';
+        if (Number.isFinite(w)) box.style.width = (w * 0.75).toFixed(1) + 'pt';
+        if (Number.isFinite(h)) box.style.height = (h * 0.75).toFixed(1) + 'pt';
+        box.style.position = 'absolute';
+      });
+
+      // 7. Convert data tables (exact <colgroup> column widths, row heights & live cell styling)
       convertDataTables(liveEl, cloneEl);
 
-      // 6. Transform Flexbox & Grid layouts to native Word tables (preserving exact computed sizes)
+      // 8. Transform Flexbox & Grid layouts to native Word tables (preserving exact computed sizes)
       transformFlexAndGridLayouts(cloneEl);
 
-      // 7. Neutralize outer containers (remove outlines, shadows, margins)
+      // 9. Neutralize outer containers (remove outlines, shadows, margins)
       neutralizeOuterContainers(cloneEl);
 
-      // 8. Clean interactive & non-printable elements
+      // 10. Final clean pass for any leftover interactive elements
       cleanInteractiveElements(cloneEl);
 
       // 9. Custom preProcess hook if provided by caller
@@ -1256,10 +1499,10 @@
     const wordHtml = buildWordDocumentHtml(combinedBodyHtml, title, isLandscape, options);
 
     // 12. Download Blob
-    downloadBlob(wordHtml, filename);
+    downloadBlob(wordHtml, fallbackFilename);
 
     // 13. User feedback toast
-    const msg = `Word (.doc) फ़ाइल (${filename}) डाउनलोड हो गई!`;
+    const msg = `Word (.doc) फ़ाइल (${fallbackFilename}) डाउनलोड हो गई!`;
     if (typeof window.showToast === 'function') {
       window.showToast(msg, 'success');
     } else if (typeof window.showCustomDialog === 'function') {

@@ -1,0 +1,771 @@
+/* PMS Monthly Report - Syncfusion Online DOCX Editor (DocumentEditorContainer Fluent UI/UX) */
+
+/* =====================================================================
+   1. SYNCFUSION FLUENT LIGHT THEME VARIABLES & BASE CHROME
+   ===================================================================== */
+:root {
+  --sf-blue: #2b579a;
+  --sf-blue-dark: #1f4e8c;
+  --sf-accent: #0f6cbd;
+  --sf-surface: #ffffff;
+  --sf-surface-alt: #f3f2f1;
+  --sf-surface-subtle: #faf9f8;
+  --sf-desk: #e8eaed;
+  --sf-border: #e1dfdd;
+  --sf-border-strong: #c8c6c4;
+  --sf-text: #201f1e;
+  --sf-text-muted: #605e5c;
+  --sf-hover: #eff6fc;
+  --sf-active: #cfe4fa;
+}
+
+body.syncfusion-light-ui {
+  background-color: var(--sf-desk) !important;
+  color: var(--sf-text) !important;
+}
+
+/* =====================================================================
+   2. SYNCFUSION TITLE BAR (#appHeader)
+   ===================================================================== */
+body.syncfusion-light-ui #appHeader {
+  background: linear-gradient(90deg, #2b579a 0%, #1e4a85 100%) !important;
+  border-bottom: 1px solid #183d6e !important;
+  color: #ffffff !important;
+  box-shadow: 0 2px 8px rgba(15, 23, 42, 0.16);
+}
+
+body.syncfusion-light-ui #appHeader .text-slate-200,
+body.syncfusion-light-ui #appHeader .text-slate-100,
+body.syncfusion-light-ui #appHeader .text-slate-300 {
+  color: #ffffff !important;
+}
+
+body.syncfusion-light-ui #appHeader .text-slate-400 {
+  color: rgba(255, 255, 255, 0.8) !important;
+}
+
+body.syncfusion-light-ui #appHeader .bg-slate-950\/90,
+body.syncfusion-light-ui #appHeader .bg-slate-950\/80,
+body.syncfusion-light-ui #appHeader .bg-slate-800,
+body.syncfusion-light-ui #appHeader .bg-slate-800\/80,
+body.syncfusion-light-ui #appHeader .bg-slate-900 {
+  background: rgba(255, 255, 255, 0.14) !important;
+  border-color: rgba(255, 255, 255, 0.28) !important;
+  color: #ffffff !important;
+}
+
+body.syncfusion-light-ui #appHeader select option {
+  background: #ffffff;
+  color: #201f1e;
+}
+
+body.syncfusion-light-ui #appHeader #v3Search::placeholder {
+  color: rgba(255, 255, 255, 0.72) !important;
+}
+
+/* Fixed Top-Header Bottom Shelf for Easy-Access Undo / Redo / Full Reset */
+.top-undo-redo-strip {
+  width: 100%;
+  background: rgba(15, 23, 42, 0.92);
+  border-top: 1px solid rgba(255, 255, 255, 0.14);
+  padding: 4px 0;
+}
+body.syncfusion-light-ui .top-undo-redo-strip {
+  background: #1a3d72;
+  border-top: 1px solid rgba(255, 255, 255, 0.22);
+}
+.undo-redo-pill {
+  height: 30px;
+  padding: 0 11px;
+  border-radius: 7px;
+  background: rgba(255, 255, 255, 0.16);
+  border: 1px solid rgba(255, 255, 255, 0.3);
+  color: #ffffff;
+  font-size: 12px;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  cursor: pointer;
+  touch-action: manipulation;
+  transition: transform 0.1s ease, background 0.15s ease, opacity 0.15s ease;
+}
+.undo-redo-pill:hover {
+  background: rgba(255, 255, 255, 0.28);
+}
+.undo-redo-pill:active {
+  transform: scale(0.95);
+}
+.undo-redo-pill:disabled {
+  opacity: 0.45;
+}
+.undo-redo-pill.reset-pill {
+  background: rgba(244, 63, 94, 0.28);
+  border-color: rgba(253, 164, 175, 0.55);
+}
+.undo-redo-pill.reset-pill:hover {
+  background: rgba(225, 29, 72, 0.75);
+}
+
+/* KPI Slim Strip in Fluent Light UI */
+body.syncfusion-light-ui #kpiStatsBar {
+  background: #faf9f8 !important;
+  border-bottom: 1px solid var(--sf-border) !important;
+  color: var(--sf-text) !important;
+}
+body.syncfusion-light-ui #kpiStatsBar .text-slate-400,
+body.syncfusion-light-ui #kpiStatsBar .text-slate-500 {
+  color: var(--sf-text-muted) !important;
+}
+body.syncfusion-light-ui #kpiStatsBar #activeReportLabel {
+  color: var(--sf-blue) !important;
+}
+body.syncfusion-light-ui #kpiStatsBar .bg-slate-800\/85 {
+  background: #ffffff !important;
+  border-color: var(--sf-border) !important;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04);
+}
+body.syncfusion-light-ui #kpiStatsBar .text-indigo-300 { color: #3730a3 !important; }
+body.syncfusion-light-ui #kpiStatsBar .text-emerald-400 { color: #047857 !important; }
+body.syncfusion-light-ui #kpiStatsBar .text-rose-300 { color: #be123c !important; }
+body.syncfusion-light-ui #kpiStatsBar .text-amber-300 { color: #b45309 !important; }
+body.syncfusion-light-ui #kpiStatsBar .text-sky-400 { color: #0369a1 !important; }
+body.syncfusion-light-ui #kpiStatsBar .text-amber-400 { color: #b45309 !important; }
+
+/* =====================================================================
+   3. SYNCFUSION RIBBON / FLUENT TOOLBAR (#officeRibbonWrap & #previewToolbar)
+   ===================================================================== */
+body.syncfusion-light-ui #officeRibbonWrap:not(.hidden) {
+  background: var(--sf-surface) !important;
+  border: 1px solid var(--sf-border) !important;
+  border-radius: 10px !important;
+  box-shadow: 0 3px 12px rgba(0, 0, 0, 0.08) !important;
+  margin: 4px auto 8px !important;
+}
+
+body.syncfusion-light-ui .office-ribbon-tabs {
+  background: var(--sf-surface-alt) !important;
+  border-bottom: 1px solid var(--sf-border) !important;
+  border-radius: 10px 10px 0 0 !important;
+}
+
+body.syncfusion-light-ui .office-tab {
+  color: var(--sf-text-muted) !important;
+  font-weight: 600 !important;
+}
+body.syncfusion-light-ui .office-tab:hover {
+  background: rgba(15, 108, 189, 0.08) !important;
+  color: var(--sf-text) !important;
+}
+body.syncfusion-light-ui .office-tab.active {
+  background: var(--sf-surface) !important;
+  color: var(--sf-accent) !important;
+  font-weight: 700 !important;
+  box-shadow: inset 0 -2.5px 0 var(--sf-accent) !important;
+}
+
+body.syncfusion-light-ui .office-ribbon {
+  background: var(--sf-surface) !important;
+}
+
+body.syncfusion-light-ui .office-group {
+  background: var(--sf-surface-subtle) !important;
+  border: 1px solid var(--sf-border) !important;
+  border-right: 1px solid var(--sf-border) !important;
+}
+
+body.syncfusion-light-ui .office-label {
+  color: var(--sf-text-muted) !important;
+}
+
+body.syncfusion-light-ui .office-btn,
+body.syncfusion-light-ui .word-swatch-btn {
+  background: #ffffff !important;
+  border: 1px solid #d2d0ce !important;
+  color: #201f1e !important;
+}
+body.syncfusion-light-ui .office-btn:hover,
+body.syncfusion-light-ui .word-swatch-btn:hover {
+  background: var(--sf-hover) !important;
+  border-color: var(--sf-accent) !important;
+  color: var(--sf-blue) !important;
+}
+body.syncfusion-light-ui .office-btn.active,
+body.syncfusion-light-ui .office-btn.is-active {
+  background: var(--sf-active) !important;
+  border-color: var(--sf-accent) !important;
+  color: #0b4a84 !important;
+  box-shadow: inset 0 0 0 1px rgba(15, 108, 189, 0.25) !important;
+}
+
+body.syncfusion-light-ui .office-select,
+body.syncfusion-light-ui .office-input,
+body.syncfusion-light-ui .office-num-input {
+  background: #ffffff !important;
+  border: 1px solid #8a8886 !important;
+  color: #201f1e !important;
+}
+
+body.syncfusion-light-ui .office-ribbon-footer {
+  background: var(--sf-surface-subtle) !important;
+  border-top: 1px solid var(--sf-border) !important;
+  border-radius: 0 0 10px 10px !important;
+  color: var(--sf-text-muted) !important;
+}
+body.syncfusion-light-ui #officeContextBadge {
+  background: #eff6fc !important;
+  border-color: #b3d6f2 !important;
+  color: #0f6cbd !important;
+}
+body.syncfusion-light-ui #officeWordMetrics,
+body.syncfusion-light-ui .office-status {
+  color: var(--sf-text-muted) !important;
+}
+
+body.syncfusion-light-ui .word-popover {
+  background: #ffffff !important;
+  border: 1px solid var(--sf-accent) !important;
+  color: #201f1e !important;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.18) !important;
+}
+body.syncfusion-light-ui .word-popover .text-slate-100,
+body.syncfusion-light-ui .word-popover .text-slate-200,
+body.syncfusion-light-ui .word-popover .text-sky-300 {
+  color: #201f1e !important;
+}
+body.syncfusion-light-ui .word-popover input,
+body.syncfusion-light-ui .word-popover select {
+  background: #faf9f8 !important;
+  border-color: #8a8886 !important;
+  color: #201f1e !important;
+}
+
+/* Segmented Quick Bar (#previewToolbar) in Fluent Light UI */
+body.syncfusion-light-ui #previewToolbar {
+  background: var(--sf-surface) !important;
+  border: 1px solid var(--sf-border) !important;
+  border-radius: 8px !important;
+  padding: 5px 8px !important;
+  margin-bottom: 8px !important;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.05) !important;
+}
+body.syncfusion-light-ui #previewToolbar .toolbar-pod {
+  background: var(--sf-surface-subtle) !important;
+  border-color: var(--sf-border) !important;
+}
+body.syncfusion-light-ui #previewToolbar .bg-slate-900,
+body.syncfusion-light-ui #previewToolbar .bg-slate-950 {
+  background: #ffffff !important;
+  border-color: var(--sf-border-strong) !important;
+  color: #201f1e !important;
+}
+body.syncfusion-light-ui #previewToolbar .toolbar-nav-btn,
+body.syncfusion-light-ui #previewToolbar .toolbar-action-btn {
+  color: #323130 !important;
+}
+body.syncfusion-light-ui #previewToolbar .toolbar-nav-btn.active {
+  background: var(--sf-accent) !important;
+  color: #ffffff !important;
+}
+body.syncfusion-light-ui #previewToolbar .text-slate-300,
+body.syncfusion-light-ui #previewToolbar .text-slate-400,
+body.syncfusion-light-ui #previewToolbar .text-sky-300,
+body.syncfusion-light-ui #previewToolbar .text-cyan-300,
+body.syncfusion-light-ui #previewToolbar .text-emerald-300,
+body.syncfusion-light-ui #previewToolbar .text-amber-300 {
+  color: #201f1e !important;
+}
+body.syncfusion-light-ui #previewToolbar select {
+  background: #ffffff !important;
+  color: #201f1e !important;
+}
+
+/* =====================================================================
+   4. SYNCFUSION 3-PANE WORKSPACE: NAV PANE + RULER/CANVAS + PROPERTIES PANE
+   ===================================================================== */
+.de-workspace-shell {
+  display: flex;
+  align-items: stretch;
+  gap: 10px;
+  width: 100%;
+  min-height: 70vh;
+}
+
+/* Left Navigation / Heading Outline Pane */
+.de-nav-pane {
+  width: 225px;
+  flex: 0 0 225px;
+  background: #ffffff;
+  border: 1px solid var(--sf-border);
+  border-radius: 10px;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  max-height: calc(100vh - 140px);
+  position: sticky;
+  top: 112px;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.05);
+}
+.de-nav-pane.collapsed {
+  display: none !important;
+}
+body:not(.syncfusion-light-ui) .de-nav-pane {
+  background: #0f172a;
+  border-color: #1e293b;
+  color: #e2e8f0;
+}
+
+.de-pane-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 8px 10px;
+  font-size: 11.5px;
+  font-weight: 700;
+  border-bottom: 1px solid var(--sf-border);
+  background: var(--sf-surface-subtle);
+  color: var(--sf-blue);
+}
+body:not(.syncfusion-light-ui) .de-pane-header {
+  background: #0b1220;
+  border-color: #1e293b;
+  color: #38bdf8;
+}
+
+.de-nav-item {
+  width: 100%;
+  text-align: left;
+  padding: 6px 8px;
+  border-radius: 6px;
+  font-size: 11.5px;
+  font-weight: 600;
+  color: #323130;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  transition: background 0.14s ease;
+  cursor: pointer;
+}
+.de-nav-item:hover {
+  background: var(--sf-hover);
+  color: var(--sf-blue);
+}
+body:not(.syncfusion-light-ui) .de-nav-item {
+  color: #cbd5e1;
+}
+body:not(.syncfusion-light-ui) .de-nav-item:hover {
+  background: #1e293b;
+  color: #7dd3fc;
+}
+
+/* Center Canvas Viewport + Interactive Ruler */
+.de-center-stage {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+
+.de-ruler-bar {
+  width: 100%;
+  max-width: calc(var(--pms-page-w, 297) * 1mm);
+  height: 24px;
+  background: #faf9f8;
+  border: 1px solid var(--sf-border-strong);
+  border-bottom: none;
+  border-radius: 6px 6px 0 0;
+  position: relative;
+  overflow: hidden;
+  user-select: none;
+  flex-shrink: 0;
+}
+body:not(.syncfusion-light-ui) .de-ruler-bar {
+  background: #0f172a;
+  border-color: #334155;
+}
+.de-ruler-bar.hidden-ruler {
+  display: none !important;
+}
+
+.de-ruler-ticks {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  padding: 0 12mm;
+  font-size: 9px;
+  font-family: 'JetBrains Mono', monospace;
+  color: #605e5c;
+}
+body:not(.syncfusion-light-ui) .de-ruler-ticks {
+  color: #94a3b8;
+}
+
+.de-ruler-tick {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  line-height: 1;
+}
+.de-ruler-tick::after {
+  content: '';
+  display: block;
+  width: 1px;
+  height: 5px;
+  background: #8a8886;
+  margin-top: 2px;
+}
+
+.de-ruler-margin-thumb {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 14px;
+  cursor: ew-resize;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 4;
+  color: var(--sf-accent);
+  font-size: 11px;
+  font-weight: 900;
+  touch-action: none;
+}
+.de-ruler-margin-thumb:hover {
+  background: rgba(15, 108, 189, 0.14);
+}
+.de-ruler-margin-left { left: 4%; }
+.de-ruler-margin-right { right: 4%; }
+
+body.syncfusion-light-ui #reportDocumentWrapper {
+  background: #dfe2e6 !important;
+  border: 1px solid var(--sf-border-strong) !important;
+  border-radius: 0 0 8px 8px !important;
+  padding: 14px 12px 36px !important;
+}
+
+body.syncfusion-light-ui .page-tag-badge {
+  color: var(--sf-blue) !important;
+}
+body.syncfusion-light-ui .page-tag-badge .text-slate-500 {
+  color: var(--sf-text-muted) !important;
+}
+
+/* Print Layout vs Continuous Web Layout */
+body.docx-web-layout .a4-landscape-page {
+  margin-bottom: 0 !important;
+  border-radius: 0 !important;
+  box-shadow: 0 4px 18px rgba(0, 0, 0, 0.12) !important;
+  border-bottom: 2px dashed #94a3b8 !important;
+}
+body.docx-web-layout .page-tag-badge {
+  display: none !important;
+}
+
+/* Empty Blank Canvas Mode (Landscape / Portrait with School Letterhead) */
+.docx-blank-hidden {
+  display: none !important;
+}
+body.docx-blank-portrait #page1 .official-letterhead {
+  grid-template-columns: 24mm 1fr 24mm !important;
+  padding: 0 1mm 1.5mm 1mm !important;
+}
+body.docx-blank-portrait #page1 .letterhead-meta {
+  gap: 4mm !important;
+}
+.docx-blank-editor {
+  width: 100%;
+  flex: 1 1 auto;
+  min-height: calc(var(--pms-page-h, 210) * 1mm - 40mm);
+  outline: none !important;
+  font-size: 13px;
+  line-height: 1.55;
+  color: #0f172a;
+  padding: 2mm 1mm;
+  text-align: left;
+  position: relative;
+  z-index: 6;
+}
+.docx-blank-editor:empty::before {
+  content: attr(data-placeholder);
+  color: #94a3b8;
+  pointer-events: none;
+}
+@media print {
+  .docx-blank-editor:empty::before { content: ''; }
+}
+
+/* Right Syncfusion Context-Sensitive Properties Pane */
+.de-properties-pane {
+  width: 268px;
+  flex: 0 0 268px;
+  background: #ffffff;
+  border: 1px solid var(--sf-border);
+  border-radius: 10px;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  max-height: calc(100vh - 140px);
+  position: sticky;
+  top: 112px;
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.06);
+}
+.de-properties-pane.collapsed {
+  display: none !important;
+}
+body:not(.syncfusion-light-ui) .de-properties-pane {
+  background: #0f172a;
+  border-color: #1e293b;
+  color: #e2e8f0;
+}
+
+.de-prop-tabs {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  background: var(--sf-surface-alt);
+  border-bottom: 1px solid var(--sf-border);
+}
+body:not(.syncfusion-light-ui) .de-prop-tabs {
+  background: #0b1220;
+  border-color: #1e293b;
+}
+
+.de-prop-tab {
+  padding: 7px 4px;
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--sf-text-muted);
+  text-align: center;
+  border-bottom: 2.5px solid transparent;
+  cursor: pointer;
+  transition: all 0.14s ease;
+}
+.de-prop-tab.active {
+  background: #ffffff;
+  color: var(--sf-accent);
+  border-bottom-color: var(--sf-accent);
+}
+body:not(.syncfusion-light-ui) .de-prop-tab { color: #94a3b8; }
+body:not(.syncfusion-light-ui) .de-prop-tab.active {
+  background: #131f35;
+  color: #38bdf8;
+  border-bottom-color: #38bdf8;
+}
+
+.de-prop-body {
+  flex: 1;
+  overflow-y: auto;
+  padding: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.de-prop-section {
+  border-bottom: 1px solid var(--sf-border);
+  padding-bottom: 9px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+body:not(.syncfusion-light-ui) .de-prop-section {
+  border-color: #1e293b;
+}
+
+.de-prop-label {
+  font-size: 10px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--sf-text-muted);
+}
+body:not(.syncfusion-light-ui) .de-prop-label { color: #94a3b8; }
+
+.de-prop-input,
+.de-prop-select {
+  width: 100%;
+  height: 30px;
+  border-radius: 5px;
+  border: 1px solid #8a8886;
+  background: #ffffff;
+  color: #201f1e;
+  font-size: 11.5px;
+  font-weight: 600;
+  padding: 0 7px;
+  outline: none;
+}
+.de-prop-input:focus,
+.de-prop-select:focus {
+  border-color: var(--sf-accent);
+}
+body:not(.syncfusion-light-ui) .de-prop-input,
+body:not(.syncfusion-light-ui) .de-prop-select {
+  background: #0b1220;
+  border-color: #334155;
+  color: #e2e8f0;
+}
+
+.de-prop-btn {
+  height: 28px;
+  padding: 0 7px;
+  border-radius: 5px;
+  border: 1px solid #d2d0ce;
+  background: #faf9f8;
+  color: #201f1e;
+  font-size: 11px;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  cursor: pointer;
+  transition: all 0.12s ease;
+}
+.de-prop-btn:hover {
+  background: var(--sf-hover);
+  border-color: var(--sf-accent);
+  color: var(--sf-blue);
+}
+.de-prop-btn.is-active {
+  background: var(--sf-active);
+  border-color: var(--sf-accent);
+  color: #0b4a84;
+}
+body:not(.syncfusion-light-ui) .de-prop-btn {
+  background: #111c31;
+  border-color: #334155;
+  color: #e2e8f0;
+}
+body:not(.syncfusion-light-ui) .de-prop-btn:hover {
+  border-color: #38bdf8;
+  background: #1e293b;
+}
+
+/* =====================================================================
+   5. SYNCFUSION BOTTOM STATUS BAR (#deStatusBar)
+   ===================================================================== */
+.de-status-bar {
+  position: sticky;
+  bottom: 0;
+  z-index: 43;
+  height: 32px;
+  background: #f3f2f1;
+  border-top: 1px solid var(--sf-border-strong);
+  color: #323130;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 12px;
+  font-size: 11px;
+  font-weight: 600;
+  gap: 8px;
+}
+body:not(.syncfusion-light-ui) .de-status-bar {
+  background: #080f1d;
+  border-color: #1e293b;
+  color: #cbd5e1;
+}
+
+.de-status-btn {
+  padding: 2px 6px;
+  border-radius: 4px;
+  border: 1px solid transparent;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  white-space: nowrap;
+}
+.de-status-btn:hover {
+  background: rgba(15, 108, 189, 0.12);
+  color: var(--sf-blue);
+}
+.de-status-btn.active {
+  background: var(--sf-active);
+  color: #0b4a84;
+  border-color: #93c5fd;
+}
+body:not(.syncfusion-light-ui) .de-status-btn.active {
+  background: #0284c7;
+  color: #ffffff;
+  border-color: #38bdf8;
+}
+
+.de-zoom-slider {
+  width: 84px;
+  accent-color: var(--sf-accent);
+  cursor: pointer;
+  height: 4px;
+}
+
+/* Mobile Responsive Drawer for Properties & Nav Pane (< 1024px) */
+@media (max-width: 1023px) {
+  .de-properties-pane {
+    position: fixed !important;
+    top: auto !important;
+    bottom: 62px !important;
+    right: 8px !important;
+    left: 8px !important;
+    width: auto !important;
+    max-width: 440px;
+    margin: 0 auto;
+    max-height: 58vh !important;
+    z-index: 10004 !important;
+    box-shadow: 0 18px 48px rgba(0, 0, 0, 0.35) !important;
+  }
+  .de-nav-pane {
+    position: fixed !important;
+    top: 56px !important;
+    left: 6px !important;
+    bottom: 66px !important;
+    z-index: 10003 !important;
+    max-height: none !important;
+    box-shadow: 0 16px 40px rgba(0, 0, 0, 0.32) !important;
+  }
+}
+
+@media (max-width: 767px) {
+  .de-status-bar {
+    bottom: 54px;
+    padding: 0 8px;
+    height: 28px;
+    font-size: 10px;
+  }
+  .de-zoom-slider {
+    width: 54px;
+  }
+  body.syncfusion-light-ui #mobileBottomDock {
+    background: rgba(255, 255, 255, 0.96) !important;
+    border-top: 1px solid var(--sf-border-strong) !important;
+  }
+  body.syncfusion-light-ui .mobile-dock-btn {
+    color: #323130 !important;
+  }
+  body.syncfusion-light-ui .mobile-dock-btn.primary {
+    background: var(--sf-blue) !important;
+    color: #ffffff !important;
+  }
+}
+
+/* Print Cleanliness */
+@media print {
+  #deNavPane,
+  #dePropertiesPane,
+  #deHorizontalRuler,
+  #deStatusBar {
+    display: none !important;
+  }
+  body.syncfusion-light-ui,
+  body.syncfusion-light-ui #reportDocumentWrapper {
+    background: #ffffff !important;
+    border: none !important;
+    padding: 0 !important;
+  }
+  .de-workspace-shell {
+    display: block !important;
+  }
+}

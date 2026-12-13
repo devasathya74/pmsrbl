@@ -205,6 +205,18 @@ body.syncfusion-light-ui .mobile-dock-btn.ur-redo-highlight.ur-empty-history {
 .undo-redo-pill.add-page-pill:hover {
   background: rgba(5, 150, 105, 0.85);
 }
+.undo-redo-pill.remove-page-pill {
+  background: rgba(244, 63, 94, 0.25);
+  border-color: rgba(253, 164, 175, 0.6);
+  color: #ffe4e6;
+}
+.undo-redo-pill.remove-page-pill:hover {
+  background: rgba(225, 29, 72, 0.85);
+}
+.undo-redo-pill.remove-page-pill.no-extra-pages,
+.de-status-btn.no-extra-pages {
+  opacity: 0.62;
+}
 .undo-redo-pill.restore-draft-pill {
   background: rgba(217, 119, 6, 0.35);
   border-color: rgba(252, 211, 77, 0.7);

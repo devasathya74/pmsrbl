@@ -1803,6 +1803,7 @@ window.openWordPopover = function (e, mode) {
         <button type="button" class="office-btn justify-start px-2.5 font-bold" onclick="closeWordPopover();docxStartEmptyCanvas('portrait')">📄 Pure Blank Portrait (210 × 297 mm)</button>
         <button type="button" class="office-btn justify-start px-2.5 font-bold" onclick="closeWordPopover();docxStartEmptyCanvas('landscape')">🖼️ Pure Blank Landscape (297 × 210 mm)</button>
         <button type="button" class="office-btn justify-start px-2.5 text-emerald-300 font-bold" onclick="closeWordPopover();docxAddBlankPage()">➕ नया पेज जोड़ें (+ Add Page)</button>
+        ${document.querySelector('.a4-landscape-page[data-sejda-extra="1"]') ? `<button type="button" class="office-btn justify-start px-2.5 text-rose-300 font-bold" onclick="closeWordPopover();docxRemoveActiveOrLastExtraPage()">🗑️ अतिरिक्त पेज हटाएँ (− Remove Page)</button>` : ''}
         <div class="border-t border-slate-700/50 my-0.5"></div>
         <button type="button" class="office-btn justify-start px-2.5 text-sky-300" onclick="closeWordPopover();docxStartEmptyCanvas('portrait', null, null, { includeLetterhead: true })">🏫 School Letterhead सहित Blank (Portrait)</button>
         ${document.body.classList.contains('docx-blank-mode') ? `<button type="button" class="office-btn justify-start px-2.5 text-sky-200" onclick="closeWordPopover();docxTogglePageLetterhead()">🏫 वर्तमान पेज पर Letterhead टॉगल करें</button>` : ''}

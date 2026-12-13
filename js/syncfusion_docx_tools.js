@@ -1157,20 +1157,50 @@
     return { badge, page };
   }
 
+  function updateExtraPageButtonsState() {
+    const extraCount = document.querySelectorAll('.a4-landscape-page[data-sejda-extra="1"]').length;
+    document.querySelectorAll('[data-remove-page-btn]').forEach(btn => {
+      btn.classList.toggle('no-extra-pages', extraCount === 0);
+      btn.title = extraCount > 0
+        ? `अतिरिक्त पृष्ठ हटाएँ (${extraCount} Extra Page उपलब्ध)`
+        : 'हटाने के लिए कोई अतिरिक्त पृष्ठ नहीं है';
+    });
+  }
+
   window.docxDeleteBlankExtraPage = function (pageId) {
     const pg = document.getElementById(pageId);
     if (!pg || pg.dataset.sejdaExtra !== '1') {
       window.showToast?.('पहला मुख्य पेज हटाया नहीं जा सकता', 'warning');
-      return;
+      return false;
     }
     window.wordRecordUndo?.();
     document.getElementById(`badge_${pageId}`)?.remove();
     pg.remove();
     saveBlankCanvasState();
+    if (!document.body.classList.contains('docx-blank-mode') && typeof window.sejdaSaveExtraPages === 'function') {
+      window.sejdaSaveExtraPages();
+    }
     docxRenderOutlinePane();
-    window.docxUpdateStatusBar(1);
-    window.showToast?.('अतिरिक्त पेज हटाया गया', 'info');
+    const visible = [...document.querySelectorAll('.a4-landscape-page')].filter(p => !p.classList.contains('docx-blank-hidden'));
+    window.docxUpdateStatusBar(Math.max(1, visible.length));
+    updateExtraPageButtonsState();
+    window.showToast?.('🗑️ अतिरिक्त पेज हटाया गया (Undo से वापस ला सकते हैं)', 'info');
+    return true;
   };
+
+  window.docxRemoveActiveOrLastExtraPage = function (explicitId) {
+    if (explicitId) return window.docxDeleteBlankExtraPage(explicitId);
+    const extras = [...document.querySelectorAll('.a4-landscape-page[data-sejda-extra="1"]')].filter(p => !p.classList.contains('docx-blank-hidden'));
+    if (!extras.length) {
+      window.showToast?.('हटाने के लिए कोई अतिरिक्त पृष्ठ (Extra Page) नहीं है', 'warning');
+      updateExtraPageButtonsState();
+      return false;
+    }
+    const activeEd = document.activeElement?.closest?.('.a4-landscape-page') || window.officeTarget?.closest?.('.a4-landscape-page');
+    const target = (activeEd && activeEd.dataset?.sejdaExtra === '1') ? activeEd : extras[extras.length - 1];
+    return window.docxDeleteBlankExtraPage(target.id);
+  };
+  window.pmsRemoveExtraPage = window.docxRemoveActiveOrLastExtraPage;
 
   window.docxAddBlankPage = function (orientationOverride) {
     const wrap = document.getElementById('reportDocumentWrapper');
@@ -1203,6 +1233,7 @@
     docxRenderOutlinePane();
     const newIdx = [...document.querySelectorAll('.a4-landscape-page')].filter(p => !p.classList.contains('docx-blank-hidden')).indexOf(page) + 1;
     window.docxUpdateStatusBar(newIdx);
+    updateExtraPageButtonsState();
     page.scrollIntoView({ behavior: 'smooth', block: 'start' });
     setTimeout(() => page.querySelector('.docx-blank-editor')?.focus?.(), 60);
     window.showToast?.(`📄 नया खाली पेज (Page ${newIdx}) जोड़ा गया!`, 'success');
@@ -1350,6 +1381,7 @@
     window.docxUpdateStatusBar(1);
     docxRenderOutlinePane();
     updateRestoreDraftUi();
+    updateExtraPageButtonsState();
     setTimeout(() => blankBody.focus?.(), 60);
     if (!isRestoringSaved) {
       const msg = autoSaved
@@ -1379,6 +1411,8 @@
     window.docxRenderRuler();
     window.docxUpdateStatusBar(1);
     docxRenderOutlinePane();
+    updateRestoreDraftUi();
+    updateExtraPageButtonsState();
     window.showToast?.('मासिक रिपोर्ट टेम्पलेट वापस लोड हो गया ✓', 'success');
   };
 

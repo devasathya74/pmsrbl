@@ -530,6 +530,9 @@
   };
 
   window.sejdaDeleteAddedPage = function (pageId) {
+    if (typeof window.docxRemoveActiveOrLastExtraPage === 'function' && (document.body.classList.contains('docx-blank-mode') || !pageId)) {
+      return window.docxRemoveActiveOrLastExtraPage(pageId);
+    }
     const page = (pageId && document.getElementById(pageId)) || api()?.getActivePage();
     if (!page) return;
     if (page.dataset.sejdaExtra !== '1') {
@@ -539,6 +542,7 @@
     document.getElementById(`badge_${page.id}`)?.remove();
     page.remove();
     saveExtraPages();
+    window.docxUpdateStatusBar?.();
     window.showToast?.('अतिरिक्त पृष्ठ हटाया गया', 'info');
   };
 

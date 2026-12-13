@@ -247,6 +247,9 @@
           <button type="button" onclick="docxAddBlankPage()" class="undo-redo-pill add-page-pill" title="वर्तमान दस्तावेज़ में एक नया खाली पेज जोड़ें (+ Add Page)">
             <span>＋</span><span>Add Page</span>
           </button>
+          <button type="button" data-remove-page-btn="1" onclick="docxRemoveActiveOrLastExtraPage()" class="undo-redo-pill remove-page-pill no-extra-pages" title="अतिरिक्त जोड़ा गया पेज हटाएँ (− Remove Page)">
+            <span>−</span><span class="hidden sm:inline">Remove Page</span><span class="sm:hidden">Del Pg</span>
+          </button>
         </div>
         <div class="flex items-center gap-1.5">
           <button type="button" data-restore-draft-btn="1" onclick="pmsRestoreAutoDraft(0)" class="undo-redo-pill restore-draft-pill hidden" title="Blank Canvas खोलने से पहले का Auto-Saved Draft वापस लाएँ">
@@ -675,6 +678,7 @@
         <div class="office-group">
           <button type="button" class="office-btn text-emerald-300 font-bold" onclick="openWordPopover(event, 'docxNewCanvas')" title="Auto-Draft सेव कर नया बिल्कुल खाली पेज (Landscape / Portrait) खोलें">📄 Blank Canvas▾</button>
           <button type="button" class="office-btn text-emerald-300 font-bold" onclick="docxAddBlankPage()" title="दस्तावेज़ में नया खाली पेज जोड़ें">＋ Add Page</button>
+          <button type="button" data-remove-page-btn="1" class="office-btn text-rose-300 font-bold" onclick="docxRemoveActiveOrLastExtraPage()" title="अतिरिक्त पेज हटाएँ (− Remove Page)">− Remove Page</button>
           <button type="button" data-restore-draft-btn="1" class="office-btn text-amber-300 font-bold hidden" onclick="pmsRestoreAutoDraft(0)" title="Auto-Saved Draft वापस लाएँ">↺ Draft</button>
           <button type="button" id="btnDocxRibbonMode" class="office-btn" onclick="docxToggleRibbonMode()" title="Classic vs Simplified कॉम्पैक्ट रिबन बदलें">⊟ Simplified</button>
           <button type="button" class="office-btn text-sky-300" onclick="openWordPopover(event, 'docxStyles')" title="Paragraph & Heading Styles (Normal, H1-H3, Title, Quote)">¶ Styles▾</button>
@@ -1862,6 +1866,7 @@
         <span id="deStatusPageInfo" class="px-1 font-mono font-bold">Page 1 of 3</span>
         <button type="button" onclick="docxStepPage(1)" class="de-status-btn" title="अगला पृष्ठ">▶</button>
         <button type="button" onclick="docxAddBlankPage()" class="de-status-btn font-bold text-emerald-600" title="नया पेज जोड़ें">＋ Page</button>
+        <button type="button" data-remove-page-btn="1" onclick="docxRemoveActiveOrLastExtraPage()" class="de-status-btn font-bold text-rose-600 no-extra-pages" title="अतिरिक्त पेज हटाएँ">− Page</button>
       </div>
       <span class="hidden sm:inline opacity-40">|</span>
       <span id="deStatusMetrics" class="hidden md:inline font-mono">शब्द: 0 | अक्षर: 0</span>

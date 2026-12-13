@@ -3,7 +3,6 @@
  * Direct Cloud Firestore Integration - No LocalStorage for Student / Fee Records
  */
 const Store = {
-  // In-memory live store
   students: [],
   payments: [],
   classOverrides: [],
@@ -11,18 +10,43 @@ const Store = {
   whatsappLogs: [],
 
   init() {
-    // Clear any obsolete localStorage items
     ['fee_app_students', 'fee_app_payments', 'fee_app_cloud_imported'].forEach(k => {
       try { localStorage.removeItem(k); } catch (e) {}
     });
 
-    // Initialize Firebase Realtime Cloud Connection
+    this.loadSchoolSettings();
+
     if (typeof FirebaseService !== 'undefined') {
       FirebaseService.init();
     }
   },
 
-  // Setters for In-Memory State from Realtime Firestore Listeners
+  loadSchoolSettings() {
+    try {
+      const saved = localStorage.getItem('pms_school_settings');
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        if (parsed.name) CONFIG.school.name = parsed.name;
+        if (parsed.address) CONFIG.school.address = parsed.address;
+        if (parsed.phone) CONFIG.school.phone = parsed.phone;
+      }
+    } catch (e) {}
+  },
+
+  saveSchoolSettings({ name, address, phone }) {
+    if (name) CONFIG.school.name = name.trim();
+    if (address) CONFIG.school.address = address.trim();
+    if (phone) CONFIG.school.phone = phone.trim();
+    try {
+      localStorage.setItem('pms_school_settings', JSON.stringify({
+        name: CONFIG.school.name,
+        address: CONFIG.school.address,
+        phone: CONFIG.school.phone
+      }));
+    } catch (e) {}
+  },
+
+  // In-memory setters from Realtime Firestore Listeners
   setStudentsInMemory(studentsList) {
     this.students = studentsList || [];
   },
@@ -35,7 +59,15 @@ const Store = {
     this.classOverrides = overridesList || [];
   },
 
-  // Students Getters (Active vs Deleted / Recycle Bin)
+  setWhatsAppLogsInMemory(logsList) {
+    this.whatsappLogs = logsList || [];
+  },
+
+  setAuditLogsInMemory(logsList) {
+    this.auditLogs = logsList || [];
+  },
+
+  // Students Getters
   getStudents() {
     return this.students.filter(s => !s.isDeleted && s.status !== 'DELETED');
   },
@@ -52,7 +84,6 @@ const Store = {
     return this.students.find(s => s.id === id || s.admissionNo === id);
   },
 
-  // Move Student to Recycle Bin (Soft Delete)
   async moveToRecycleBin(studentId, currentUser = 'Admin') {
     const student = this.students.find(s => s.id === studentId);
     if (!student) return;
@@ -72,12 +103,11 @@ const Store = {
       entityId: studentId,
       oldValue: student.name,
       newValue: 'DELETED',
-      reason: 'Moved to Recycle Bin'
+      reason: `Moved ${student.name} to Recycle Bin`
     });
     return updated;
   },
 
-  // Restore Student from Recycle Bin
   async restoreFromRecycleBin(studentId, currentUser = 'Admin') {
     const student = this.students.find(s => s.id === studentId);
     if (!student) return;
@@ -97,12 +127,11 @@ const Store = {
       entityId: studentId,
       oldValue: 'DELETED',
       newValue: 'Active',
-      reason: 'Restored from Recycle Bin'
+      reason: `Restored ${student.name} from Recycle Bin`
     });
     return updated;
   },
 
-  // Direct Async Student Save to Cloud Firestore
   async saveStudent(studentData, currentUser = 'Admin') {
     let isEdit = false;
     let oldStudent = null;
@@ -131,32 +160,31 @@ const Store = {
       ...studentData
     };
 
-    // Save directly to Firestore
     const saved = await FirebaseService.saveStudentToFirestore(payload);
 
-    // Optimistically update memory
     if (isEdit) {
       const idx = this.students.findIndex(s => s.id === saved.id);
       if (idx !== -1) this.students[idx] = { ...this.students[idx], ...saved };
     } else {
-      this.students.push(saved);
+      const idx = this.students.findIndex(s => s.id === saved.id);
+      if (idx === -1) this.students.push(saved);
     }
 
-    // Record Audit Log in Cloud Firestore
     this.addAuditLog({
       user: currentUser,
       action: isEdit ? 'STUDENT_UPDATED' : 'STUDENT_CREATED',
       entity: 'Student',
       entityId: saved.id,
-      oldValue: oldStudent ? JSON.stringify(oldStudent) : null,
-      newValue: JSON.stringify(saved),
-      reason: isEdit ? 'Updated student profile' : 'Created new student profile'
+      oldValue: oldStudent ? oldStudent.name : null,
+      newValue: saved.name,
+      reason: isEdit ? `Updated student profile (${saved.name})` : `Created new student (${saved.name})`
     });
 
     return saved;
   },
 
   async deleteStudent(studentId, currentUser = 'Admin') {
+    const student = this.students.find(s => s.id === studentId);
     await FirebaseService.deleteStudentFromFirestore(studentId);
     this.students = this.students.filter(s => s.id !== studentId);
     this.addAuditLog({
@@ -164,7 +192,7 @@ const Store = {
       action: 'STUDENT_PERMANENTLY_DELETED',
       entity: 'Student',
       entityId: studentId,
-      oldValue: null,
+      oldValue: student ? student.name : null,
       newValue: null,
       reason: 'Permanently deleted student profile from Cloud Firestore'
     });
@@ -179,11 +207,14 @@ const Store = {
     return this.payments.filter(p => p.studentId === studentId && p.status !== 'REVERSED');
   },
 
-  /**
-   * Record a Fee Payment directly in Cloud Firestore
-   */
+  generateReceiptNo() {
+    const uniqueSuffix = String(Date.now()).slice(-4);
+    const seq = this.payments.length + 5001;
+    return `RCP-2026-${seq}-${uniqueSuffix}`;
+  },
+
   async recordPayment(paymentData, currentUser = 'Fee Manager') {
-    const receiptNo = paymentData.receiptNo || ('RCP-2026-' + String(this.payments.length + 5001));
+    const receiptNo = paymentData.receiptNo || this.generateReceiptNo();
     const newPayment = {
       id: paymentData.id || ('PAY-' + Date.now() + '-' + Math.floor(Math.random() * 1000)),
       receiptNo,
@@ -196,23 +227,21 @@ const Store = {
       notes: paymentData.notes || '',
       status: 'SUCCESS',
       createdBy: currentUser,
-      createdAt: new Date().toISOString()
+      createdAt: paymentData.createdAt || new Date().toISOString()
     };
 
-    // Save directly to Firestore
     const saved = await FirebaseService.saveFeeToFirestore(newPayment);
 
-    // Optimistically update memory
-    this.payments.push(saved);
+    const existingIdx = this.payments.findIndex(p => p.id === saved.id);
+    if (existingIdx === -1) this.payments.push(saved);
 
-    // Record Audit Log
     this.addAuditLog({
       user: currentUser,
       action: 'PAYMENT_COLLECTED',
       entity: 'Payment',
       entityId: saved.id,
       oldValue: null,
-      newValue: JSON.stringify(saved),
+      newValue: receiptNo,
       reason: `Collected ₹${saved.amount} for ${saved.feeType} ${saved.monthKey || ''} via ${saved.paymentMode}`
     });
 
@@ -220,12 +249,40 @@ const Store = {
   },
 
   /**
-   * Unmark Month Fee (Deletes month payment from Firestore)
+   * Record multiple fee items under a single mandatory user-entered receipt number
    */
-  async unmarkMonthFee(studentId, monthKey, currentUser = 'Fee Manager') {
-    await FirebaseService.deleteFeesForMonthFromFirestore(studentId, monthKey);
+  async recordBatchPayments(items, commonMeta = {}, currentUser = 'Fee Manager') {
+    const rawReceipt = commonMeta.receiptNo != null ? String(commonMeta.receiptNo).trim() : '';
+    if (!rawReceipt) {
+      throw new Error('Receipt number is required to mark fee.');
+    }
+
+    const sharedReceiptNo = rawReceipt;
+    const timestamp = new Date().toISOString();
+    const savedPayments = [];
+
+    for (const item of items) {
+      const saved = await this.recordPayment({
+        studentId: commonMeta.studentId,
+        monthKey: item.monthKey || null,
+        feeType: item.feeType,
+        amount: item.amount,
+        paymentMode: commonMeta.paymentMode || 'Cash',
+        notes: commonMeta.notes || item.label || '',
+        receiptNo: sharedReceiptNo,
+        createdAt: timestamp
+      }, currentUser);
+      savedPayments.push(saved);
+    }
+
+    return { receiptNo: sharedReceiptNo, payments: savedPayments };
+  },
+
+  async unmarkMonthFee(studentId, monthKey, currentUser = 'Fee Manager', feeType = 'MONTHLY') {
+    const targetType = String(feeType).toUpperCase();
+    await FirebaseService.deleteFeesForMonthFromFirestore(studentId, monthKey, targetType);
     this.payments = this.payments.filter(p => {
-      if (p.studentId !== studentId || p.feeType !== 'MONTHLY') return true;
+      if (p.studentId !== studentId || String(p.feeType || 'MONTHLY').toUpperCase() !== targetType) return true;
       const pKey = String(p.monthKey || p.month || '').trim().toUpperCase();
       return pKey !== String(monthKey).trim().toUpperCase();
     });
@@ -234,16 +291,13 @@ const Store = {
       user: currentUser,
       action: 'FEE_UNMARKED_MONTH',
       entity: 'Payment',
-      entityId: `${studentId}_${monthKey}`,
+      entityId: `${studentId}_${targetType}_${monthKey}`,
       oldValue: 'Paid',
       newValue: 'Pending',
-      reason: `Unmarked fee for month ${monthKey}`
+      reason: `Unmarked ${targetType} fee for month ${monthKey}`
     });
   },
 
-  /**
-   * Unmark Other Fee (e.g. ADMISSION, DIARY, FEE_CARD)
-   */
   async unmarkOtherFee(studentId, feeType, currentUser = 'Fee Manager') {
     const targetType = String(feeType).trim().toUpperCase();
     await FirebaseService.deleteFeesForOtherTypeFromFirestore(studentId, targetType);
@@ -264,9 +318,6 @@ const Store = {
     });
   },
 
-  /**
-   * Single Fee Record Delete / Unmark
-   */
   async deletePayment(feeId, currentUser = 'Fee Manager') {
     await FirebaseService.deleteFeeFromFirestore(feeId);
     this.payments = this.payments.filter(p => p.id !== feeId);
@@ -308,7 +359,7 @@ const Store = {
       entity: 'FeeStructure',
       entityId: className,
       oldValue: null,
-      newValue: JSON.stringify(overrideObj),
+      newValue: `₹${monthlyFee}/mo`,
       reason: reason || `Updated base fee for ${className} to ₹${monthlyFee}`
     });
   },

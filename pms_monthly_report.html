@@ -69,11 +69,6 @@
             <div class="w-8 h-8 rounded-xl bg-gradient-to-br from-sky-500 to-indigo-600 flex items-center justify-center text-white font-bold text-sm shadow-md shadow-sky-600/30 group-hover:scale-105 transition">
               <i data-feather="file-text" class="w-4 h-4"></i>
             </div>
-            <!-- Quick Access Undo / Redo & Nav Toggle (Syncfusion Title Bar Style) -->
-            <div class="hidden xl:flex items-center gap-0.5 mr-1 pr-1.5 border-r border-white/20">
-              <button type="button" onclick="wordUndo()" class="p-1.5 rounded hover:bg-white/15 text-white text-xs font-bold cursor-pointer" title="Undo (Ctrl+Z)">↶</button>
-              <button type="button" onclick="wordRedo()" class="p-1.5 rounded hover:bg-white/15 text-white text-xs font-bold cursor-pointer" title="Redo (Ctrl+Y)">↷</button>
-            </div>
             <div>
               <div class="flex items-center gap-1.5">
                 <span class="font-bold text-xs sm:text-base text-slate-100 font-martel tracking-wide whitespace-nowrap">मासिक सूचना प्रपत्र</span>
@@ -82,6 +77,16 @@
               <p class="text-[10px] text-slate-400 hidden lg:block leading-tight">कार्यालय पुलिस मॉडर्न स्कूल, 25वीं वाहिनी पीएसी, रायबरेली</p>
             </div>
           </a>
+
+          <!-- Always-Visible Highlighted Quick Access Undo / Redo (Title Bar) -->
+          <div class="flex items-center gap-1 px-1 py-0.5 rounded-lg bg-slate-950/60 border border-amber-400/35 flex-shrink-0">
+            <button type="button" data-undo-btn="1" onpointerdown="event.preventDefault()" onclick="wordUndo()" class="header-ur-btn ur-undo-highlight" title="Undo (Ctrl+Z)">
+              <span>↶</span><span class="hidden sm:inline">Undo</span><span data-ur-count class="ur-count-badge hidden"></span>
+            </button>
+            <button type="button" data-redo-btn="1" onpointerdown="event.preventDefault()" onclick="wordRedo()" class="header-ur-btn ur-redo-highlight" title="Redo (Ctrl+Y)">
+              <span>↷</span><span class="hidden sm:inline">Redo</span><span data-ur-count class="ur-count-badge hidden"></span>
+            </button>
+          </div>
 
           <!-- Master Month & Year Controller Widget -->
           <div class="flex items-center bg-slate-950/90 border border-sky-500/40 rounded-xl px-1.5 py-0.5 gap-0.5 sm:gap-1 shadow-inner" title="माह व वर्ष चुनें">
@@ -229,23 +234,29 @@
       </div>
     </div>
 
-    <!-- Fixed Top-Bar Bottom Shelf: Always-Accessible Easy-Tap Undo, Redo & Full Reset -->
+    <!-- Fixed Top-Bar Bottom Shelf: Always-Open & Highlighted Undo, Redo, Add Page, Blank Canvas & Reset -->
     <div id="topUndoRedoStrip" class="top-undo-redo-strip no-print">
-      <div class="max-w-[1700px] mx-auto px-2.5 sm:px-5 lg:px-6 flex items-center justify-between gap-2">
+      <div class="max-w-[1700px] mx-auto px-2 sm:px-5 lg:px-6 flex flex-wrap items-center justify-between gap-1.5">
         <div class="flex items-center gap-1.5">
-          <button type="button" data-undo-btn="1" onpointerdown="event.preventDefault()" onclick="wordUndo()" class="undo-redo-pill" title="पिछला बदलाव वापस लें (Undo Ctrl+Z)">
-            <span>↶</span><span>Undo</span>
+          <button type="button" data-undo-btn="1" onpointerdown="event.preventDefault()" onclick="wordUndo()" class="undo-redo-pill ur-undo-highlight" title="पिछला बदलाव वापस लें (Undo Ctrl+Z)">
+            <span class="text-sm leading-none">↶</span><span>Undo</span><span data-ur-count class="ur-count-badge hidden"></span>
           </button>
-          <button type="button" data-redo-btn="1" onpointerdown="event.preventDefault()" onclick="wordRedo()" class="undo-redo-pill" title="दोबारा लागू करें (Redo Ctrl+Y)">
-            <span>↷</span><span>Redo</span>
+          <button type="button" data-redo-btn="1" onpointerdown="event.preventDefault()" onclick="wordRedo()" class="undo-redo-pill ur-redo-highlight" title="दोबारा लागू करें (Redo Ctrl+Y)">
+            <span class="text-sm leading-none">↷</span><span>Redo</span><span data-ur-count class="ur-count-badge hidden"></span>
+          </button>
+          <button type="button" onclick="docxAddBlankPage()" class="undo-redo-pill add-page-pill" title="वर्तमान दस्तावेज़ में एक नया खाली पेज जोड़ें (+ Add Page)">
+            <span>＋</span><span>Add Page</span>
           </button>
         </div>
         <div class="flex items-center gap-1.5">
-          <button type="button" onclick="openWordPopover(event, 'docxNewCanvas')" class="undo-redo-pill" title="स्कूल लेटरहेड वाला खाली कैनवास (Portrait / Landscape)">
-            <span>📄</span><span class="hidden sm:inline">Blank Letterhead</span><span class="sm:hidden">Blank</span>▾
+          <button type="button" data-restore-draft-btn="1" onclick="pmsRestoreAutoDraft(0)" class="undo-redo-pill restore-draft-pill hidden" title="Blank Canvas खोलने से पहले का Auto-Saved Draft वापस लाएँ">
+            <span>↺</span><span class="hidden sm:inline">Restore Draft</span><span class="sm:hidden">Draft</span>
+          </button>
+          <button type="button" onclick="openWordPopover(event, 'docxNewCanvas')" class="undo-redo-pill blank-canvas-pill" title="वर्तमान पेज को Auto-Draft में सेव करके बिल्कुल खाली कैनवास खोलें (Portrait / Landscape)">
+            <span>📄</span><span class="hidden sm:inline">Blank Canvas</span><span class="sm:hidden">Blank</span>▾
           </button>
           <button type="button" onclick="pmsLoadDefault()" class="undo-redo-pill reset-pill" title="पूरा कैनवास फ़ैक्ट्री डिफ़ॉल्ट पर रीसेट करें">
-            <span>⟳</span><span>Reset Default</span>
+            <span>⟳</span><span class="hidden sm:inline">Reset Default</span><span class="sm:hidden">Reset</span>
           </button>
         </div>
       </div>
@@ -344,8 +355,8 @@
       <div class="office-ribbon active" data-ribbon-panel="home">
         <div class="office-group">
           <button class="office-btn" type="button" onclick="openSaveReportModal()" title="क्लाउड में सेव करें (Ctrl+S)">☁️ सेव</button>
-          <button class="office-btn" type="button" id="btnWordUndo" onclick="wordUndo()" title="Undo (Ctrl+Z)" disabled>↶</button>
-          <button class="office-btn" type="button" id="btnWordRedo" onclick="wordRedo()" title="Redo (Ctrl+Y)" disabled>↷</button>
+          <button class="office-btn ur-undo-highlight" type="button" id="btnWordUndo" onpointerdown="event.preventDefault()" onclick="wordUndo()" title="Undo (Ctrl+Z)" disabled>↶ Undo<span data-ur-count class="ur-count-badge hidden"></span></button>
+          <button class="office-btn ur-redo-highlight" type="button" id="btnWordRedo" onpointerdown="event.preventDefault()" onclick="wordRedo()" title="Redo (Ctrl+Y)" disabled>↷ Redo<span data-ur-count class="ur-count-badge hidden"></span></button>
         </div>
 
         <div class="office-group">
@@ -662,7 +673,9 @@
       <!-- TAB 7: SYNCFUSION ONLINE DOCX EDITOR SUITE -->
       <div class="office-ribbon" data-ribbon-panel="docx">
         <div class="office-group">
-          <button type="button" class="office-btn text-emerald-300 font-bold" onclick="openWordPopover(event, 'docxNewCanvas')" title="नया खाली पेज (Landscape या Portrait) शुरू करें">📄 New Canvas▾</button>
+          <button type="button" class="office-btn text-emerald-300 font-bold" onclick="openWordPopover(event, 'docxNewCanvas')" title="Auto-Draft सेव कर नया बिल्कुल खाली पेज (Landscape / Portrait) खोलें">📄 Blank Canvas▾</button>
+          <button type="button" class="office-btn text-emerald-300 font-bold" onclick="docxAddBlankPage()" title="दस्तावेज़ में नया खाली पेज जोड़ें">＋ Add Page</button>
+          <button type="button" data-restore-draft-btn="1" class="office-btn text-amber-300 font-bold hidden" onclick="pmsRestoreAutoDraft(0)" title="Auto-Saved Draft वापस लाएँ">↺ Draft</button>
           <button type="button" id="btnDocxRibbonMode" class="office-btn" onclick="docxToggleRibbonMode()" title="Classic vs Simplified कॉम्पैक्ट रिबन बदलें">⊟ Simplified</button>
           <button type="button" class="office-btn text-sky-300" onclick="openWordPopover(event, 'docxStyles')" title="Paragraph & Heading Styles (Normal, H1-H3, Title, Quote)">¶ Styles▾</button>
           <button type="button" class="office-btn" onclick="openWordPopover(event, 'docxPageSetup')" title="Paper Size (A4/Letter/Legal), Margins & Page Color">📐 Page Setup▾</button>
@@ -1848,6 +1861,7 @@
         <button type="button" onclick="docxStepPage(-1)" class="de-status-btn" title="पिछला पृष्ठ">◀</button>
         <span id="deStatusPageInfo" class="px-1 font-mono font-bold">Page 1 of 3</span>
         <button type="button" onclick="docxStepPage(1)" class="de-status-btn" title="अगला पृष्ठ">▶</button>
+        <button type="button" onclick="docxAddBlankPage()" class="de-status-btn font-bold text-emerald-600" title="नया पेज जोड़ें">＋ Page</button>
       </div>
       <span class="hidden sm:inline opacity-40">|</span>
       <span id="deStatusMetrics" class="hidden md:inline font-mono">शब्द: 0 | अक्षर: 0</span>
@@ -1856,8 +1870,8 @@
       <button id="deStatusTrackPill" type="button" onclick="docxToggleTrackChanges()" class="de-status-btn" title="Track Changes ON/OFF">Track: OFF</button>
       <button id="deStatusProtectPill" type="button" onclick="openWordPopover(event, 'docxProtect')" class="de-status-btn hidden sm:inline-flex" title="Document Protection">🔓 Editable</button>
       <span class="hidden sm:inline opacity-40">|</span>
-      <button type="button" data-undo-btn="1" onpointerdown="event.preventDefault()" onclick="wordUndo()" class="de-status-btn font-bold" title="Undo (Ctrl+Z)">↶ Undo</button>
-      <button type="button" data-redo-btn="1" onpointerdown="event.preventDefault()" onclick="wordRedo()" class="de-status-btn font-bold" title="Redo (Ctrl+Y)">↷ Redo</button>
+      <button type="button" data-undo-btn="1" onpointerdown="event.preventDefault()" onclick="wordUndo()" class="de-status-btn font-bold ur-undo-highlight" title="Undo (Ctrl+Z)">↶ Undo<span data-ur-count class="ur-count-badge hidden"></span></button>
+      <button type="button" data-redo-btn="1" onpointerdown="event.preventDefault()" onclick="wordRedo()" class="de-status-btn font-bold ur-redo-highlight" title="Redo (Ctrl+Y)">↷ Redo<span data-ur-count class="ur-count-badge hidden"></span></button>
     </div>
 
     <div class="flex items-center gap-1.5 sm:gap-2 flex-shrink-0">
@@ -1875,13 +1889,13 @@
 
   <!-- ================= MOBILE THUMB ACTION DOCK (< 768px) ================= -->
   <nav id="mobileBottomDock" class="no-print" aria-label="Mobile Quick Actions">
-    <button type="button" data-undo-btn="1" onpointerdown="event.preventDefault()" onclick="wordUndo()" class="mobile-dock-btn" title="पिछला बदलाव वापस लें (Undo)">
-      <span class="text-sm">↶</span>
-      <span>Undo</span>
+    <button type="button" data-undo-btn="1" onpointerdown="event.preventDefault()" onclick="wordUndo()" class="mobile-dock-btn ur-undo-highlight" title="पिछला बदलाव वापस लें (Undo)">
+      <span class="text-sm leading-none">↶</span>
+      <span>Undo<span data-ur-count class="ur-count-badge hidden"></span></span>
     </button>
-    <button type="button" data-redo-btn="1" onpointerdown="event.preventDefault()" onclick="wordRedo()" class="mobile-dock-btn" title="दोबारा लागू करें (Redo)">
-      <span class="text-sm">↷</span>
-      <span>Redo</span>
+    <button type="button" data-redo-btn="1" onpointerdown="event.preventDefault()" onclick="wordRedo()" class="mobile-dock-btn ur-redo-highlight" title="दोबारा लागू करें (Redo)">
+      <span class="text-sm leading-none">↷</span>
+      <span>Redo<span data-ur-count class="ur-count-badge hidden"></span></span>
     </button>
     <button id="btnMobileDockRibbon" type="button" onclick="toggleOfficeRibbon()" class="mobile-dock-btn primary" title="वर्ड व टेबल टूल्स">
       <span class="text-sm">✏️</span>

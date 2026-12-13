@@ -867,6 +867,12 @@ function captureWordSnapshot() {
   const pages = [...document.querySelectorAll('.a4-landscape-page')];
   return {
     pagesHtml: pages.map(p => p.innerHTML),
+    pagesMeta: pages.map(p => ({
+      id: p.id,
+      extra: p.dataset.sejdaExtra === '1',
+      portrait: p.classList.contains('sejda-page-portrait'),
+      html: p.innerHTML
+    })),
     reportJson: JSON.stringify(window.currentReport || {}),
     targetRichId: officeTarget?.dataset?.richId || officeTarget?.id || null,
     isBlankMode: document.body.classList.contains('docx-blank-mode'),
@@ -875,20 +881,53 @@ function captureWordSnapshot() {
 }
 
 function updateUndoRedoButtons() {
-  const canUndo = wordHistory.undo.length > 0;
-  const canRedo = wordHistory.redo.length > 0;
-  const uTitle = canUndo ? `Undo (${wordHistory.undo.length}) Ctrl+Z` : 'Undo (कोई बदलाव नहीं)';
-  const rTitle = canRedo ? `Redo (${wordHistory.redo.length}) Ctrl+Y` : 'Redo (कोई बदलाव नहीं)';
+  const uLen = wordHistory.undo.length;
+  const rLen = wordHistory.redo.length;
+  const canUndo = uLen > 0;
+  const canRedo = rLen > 0;
+  const uTitle = canUndo ? `Undo (${uLen} steps) Ctrl+Z` : 'Undo (Ctrl+Z)';
+  const rTitle = canRedo ? `Redo (${rLen} steps) Ctrl+Y` : 'Redo (Ctrl+Y)';
   [document.getElementById('btnWordUndo'), ...document.querySelectorAll('[data-undo-btn]')].forEach(el => {
     if (!el) return;
     el.disabled = !canUndo;
     el.title = uTitle;
+    el.classList.toggle('ur-has-history', canUndo);
+    el.classList.toggle('ur-empty-history', !canUndo);
+    const badge = el.querySelector('[data-ur-count]');
+    if (badge) {
+      badge.textContent = canUndo ? String(uLen) : '';
+      badge.classList.toggle('hidden', !canUndo);
+    }
   });
   [document.getElementById('btnWordRedo'), ...document.querySelectorAll('[data-redo-btn]')].forEach(el => {
     if (!el) return;
     el.disabled = !canRedo;
     el.title = rTitle;
+    el.classList.toggle('ur-has-history', canRedo);
+    el.classList.toggle('ur-empty-history', !canRedo);
+    const badge = el.querySelector('[data-ur-count]');
+    if (badge) {
+      badge.textContent = canRedo ? String(rLen) : '';
+      badge.classList.toggle('hidden', !canRedo);
+    }
   });
+}
+
+// Capture Undo checkpoints automatically on direct typing inside contenteditable areas
+if (typeof document !== 'undefined' && !window.__pmsTypingUndoWired) {
+  window.__pmsTypingUndoWired = true;
+  document.addEventListener('beforeinput', (e) => {
+    if (wordHistory.restoring) return;
+    const ed = e.target?.closest?.('.a4-landscape-page [contenteditable="true"]');
+    if (!ed) return;
+    if (!wordHistory.typingTimer) {
+      window.wordRecordUndo();
+    }
+    clearTimeout(wordHistory.typingTimer);
+    wordHistory.typingTimer = setTimeout(() => {
+      wordHistory.typingTimer = null;
+    }, 850);
+  }, true);
 }
 
 window.wordRecordUndo = function () {
@@ -912,13 +951,46 @@ function applyWordSnapshot(snap) {
     ['page2', 'page3', 'badgePage2', 'badgePage3'].forEach(id => {
       document.getElementById(id)?.classList.toggle('docx-blank-hidden', !!snap.isBlankMode);
     });
+    if (!snap.isBlankMode) {
+      try { localStorage.removeItem('pms_syncfusion_blank_canvas_v1'); } catch (_) { }
+      const b1 = document.getElementById('badgePage1');
+      if (b1) b1.innerHTML = `<span>📄 पृष्ठ 1 / 3 (स्तम्भ 1 से 21)</span><span class="text-[11px] text-slate-500">A4 Landscape</span>`;
+    }
     if (typeof window.docxSetCanvasOrientation === 'function' && (snap.isBlankMode || document.body.classList.contains('docx-blank-portrait') !== !!snap.isPortrait)) {
       window.docxSetCanvasOrientation(snap.isPortrait ? 'portrait' : 'landscape');
     }
-    const pages = [...document.querySelectorAll('.a4-landscape-page')];
-    snap.pagesHtml.forEach((html, i) => {
-      if (pages[i]) pages[i].innerHTML = html;
-    });
+
+    // Reconcile dynamically added extra pages so Undo/Redo supports + Add Page cleanly
+    const wrap = document.getElementById('reportDocumentWrapper');
+    if (Array.isArray(snap.pagesMeta)) {
+      const keepIds = new Set(snap.pagesMeta.map(m => m.id));
+      document.querySelectorAll('.a4-landscape-page[data-sejda-extra="1"]').forEach(ep => {
+        if (!keepIds.has(ep.id)) {
+          document.getElementById(`badge_${ep.id}`)?.remove();
+          ep.remove();
+        }
+      });
+      snap.pagesMeta.forEach((meta, i) => {
+        let el = document.getElementById(meta.id);
+        if (!el && meta.extra && wrap) {
+          el = document.createElement('div');
+          el.id = meta.id;
+          el.dataset.sejdaExtra = '1';
+          el.className = 'a4-landscape-page bg-white text-black shadow-2xl mx-auto relative flex flex-col justify-between';
+          wrap.appendChild(el);
+        }
+        if (el) {
+          el.innerHTML = meta.html;
+          el.classList.toggle('sejda-page-portrait', !!meta.portrait);
+        }
+      });
+    } else {
+      const pages = [...document.querySelectorAll('.a4-landscape-page')];
+      snap.pagesHtml.forEach((html, i) => {
+        if (pages[i]) pages[i].innerHTML = html;
+      });
+    }
+
     if (snap.reportJson) {
       try { window.currentReport = JSON.parse(snap.reportJson); } catch (_) { }
     }
@@ -935,6 +1007,7 @@ function applyWordSnapshot(snap) {
     if (typeof recalculateFinancials === 'function') recalculateFinancials();
     if (typeof recalculateStudentTotals === 'function') recalculateStudentTotals();
     syncRibbonActiveStates();
+    window.docxUpdateStatusBar?.();
   } finally {
     wordHistory.restoring = false;
   }
@@ -1712,11 +1785,28 @@ window.openWordPopover = function (e, mode) {
         <button type="button" class="office-btn bg-sky-600 text-white" onclick="const r=+document.getElementById('popDocxTR').value||3,c=+document.getElementById('popDocxTC').value||3;closeWordPopover();docxInsertInlineTable(r,c)">डालें</button>
       </div>`;
   } else if (mode === 'docxNewCanvas') {
+    const drafts = typeof window.pmsGetAutoDrafts === 'function' ? window.pmsGetAutoDrafts() : [];
+    const draftsHtml = drafts.length ? `
+      <div class="border-t border-slate-700/60 my-1"></div>
+      <div class="text-[10px] font-bold text-amber-300 px-1">💾 Auto-Saved Drafts (${drafts.length})</div>
+      ${drafts.slice(0, 3).map((d, i) => `
+        <button type="button" class="office-btn justify-between px-2 text-amber-200 hover:text-white" onclick="closeWordPopover();pmsRestoreAutoDraft(${i})">
+          <span class="truncate max-w-[165px]">↺ ${d.label || 'Auto Draft'}</span>
+          <span class="text-[9px] opacity-75 ml-1">${d.savedTimeLabel || ''}</span>
+        </button>
+      `).join('')}
+    ` : '';
     pop.innerHTML = `
-      <div class="text-[11px] font-bold text-sky-300 mb-2">📄 New Empty Document Canvas</div>
+      <div class="text-[11px] font-bold text-sky-300 mb-2">📄 Pure Blank Canvas & Pages</div>
+      <div class="text-[10px] text-emerald-300/90 mb-1.5 px-0.5">नया खाली कैनवास खोलने से पहले वर्तमान कार्य Auto-Draft में सेव होगा</div>
       <div class="flex flex-col gap-1.5 text-xs">
-        <button type="button" class="office-btn justify-start px-2.5" onclick="closeWordPopover();docxStartEmptyCanvas('portrait')">📄 Blank A4 Portrait (210 × 297 mm)</button>
-        <button type="button" class="office-btn justify-start px-2.5" onclick="closeWordPopover();docxStartEmptyCanvas('landscape')">🖼️ Blank A4 Landscape (297 × 210 mm)</button>
+        <button type="button" class="office-btn justify-start px-2.5 font-bold" onclick="closeWordPopover();docxStartEmptyCanvas('portrait')">📄 Pure Blank Portrait (210 × 297 mm)</button>
+        <button type="button" class="office-btn justify-start px-2.5 font-bold" onclick="closeWordPopover();docxStartEmptyCanvas('landscape')">🖼️ Pure Blank Landscape (297 × 210 mm)</button>
+        <button type="button" class="office-btn justify-start px-2.5 text-emerald-300 font-bold" onclick="closeWordPopover();docxAddBlankPage()">➕ नया पेज जोड़ें (+ Add Page)</button>
+        <div class="border-t border-slate-700/50 my-0.5"></div>
+        <button type="button" class="office-btn justify-start px-2.5 text-sky-300" onclick="closeWordPopover();docxStartEmptyCanvas('portrait', null, null, { includeLetterhead: true })">🏫 School Letterhead सहित Blank (Portrait)</button>
+        ${document.body.classList.contains('docx-blank-mode') ? `<button type="button" class="office-btn justify-start px-2.5 text-sky-200" onclick="closeWordPopover();docxTogglePageLetterhead()">🏫 वर्तमान पेज पर Letterhead टॉगल करें</button>` : ''}
+        ${draftsHtml}
         <div class="border-t border-slate-700/50 my-0.5"></div>
         <button type="button" class="office-btn justify-start px-2.5 text-emerald-400" onclick="closeWordPopover();docxRestoreReportTemplate()">↺ मासिक रिपोर्ट टेम्पलेट पर लौटें</button>
       </div>`;

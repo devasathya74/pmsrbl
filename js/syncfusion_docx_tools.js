@@ -895,21 +895,347 @@
     }
   };
 
-  /* ==================== 10. NEW EMPTY CANVAS (LANDSCAPE / PORTRAIT) & RESTORE ==================== */
+  /* ==================== 10. AUTO-DRAFT, PURE BLANK CANVAS (L/P), ADD PAGE & RESTORE ==================== */
   const BLANK_CANVAS_KEY = 'pms_syncfusion_blank_canvas_v1';
+  const AUTO_DRAFT_KEY = 'pms_auto_draft_snapshot_v1';
+  const AUTO_DRAFT_HIST_KEY = 'pms_auto_draft_history_v1';
+
+  function serializePagesForDraft() {
+    const pages = [...document.querySelectorAll('.a4-landscape-page')].filter(p => !p.classList.contains('docx-blank-hidden'));
+    return pages.map((p, idx) => {
+      const clone = p.cloneNode(true);
+      clone.querySelectorAll('.table-col-resizer, .table-row-resizer, .v4-row-grip, #canvasSelectionOverlay, .free-block-grip').forEach(x => x.remove());
+      return {
+        id: p.id || ('extraPage_' + idx),
+        extra: p.dataset.sejdaExtra === '1',
+        orientation: p.classList.contains('sejda-page-portrait') ? 'portrait' : 'landscape',
+        html: clone.innerHTML
+      };
+    });
+  }
+
+  function updateRestoreDraftUi() {
+    const hasDraft = !!localStorage.getItem(AUTO_DRAFT_KEY);
+    document.querySelectorAll('[data-restore-draft-btn]').forEach(btn => {
+      btn.classList.toggle('hidden', !hasDraft);
+    });
+  }
+
+  window.pmsGetAutoDrafts = function () {
+    try {
+      const hist = JSON.parse(localStorage.getItem(AUTO_DRAFT_HIST_KEY) || '[]');
+      if (Array.isArray(hist) && hist.length) return hist;
+    } catch (_) { }
+    try {
+      const single = JSON.parse(localStorage.getItem(AUTO_DRAFT_KEY) || 'null');
+      return single ? [single] : [];
+    } catch (_) { }
+    return [];
+  };
+
+  window.pmsSaveAutoDraftBeforeBlank = function (customLabel) {
+    try {
+      window.saveToLocalStorage?.();
+      window.saveTableSizes?.();
+      window.richSaveStyles?.();
+      window.__pmsFreeSaveOnly?.();
+
+      const pagesSnap = serializePagesForDraft();
+      if (!pagesSnap.length) return null;
+
+      // Skip saving if current display is a completely empty blank canvas with nothing typed
+      const isBlank = document.body.classList.contains('docx-blank-mode');
+      const totalChars = pagesSnap.map(pg => {
+        const tmp = document.createElement('div');
+        tmp.innerHTML = pg.html;
+        return (tmp.textContent || '').trim().length + tmp.querySelectorAll('table,img,svg,.free-float-box').length;
+      }).reduce((a, b) => a + b, 0);
+      if (isBlank && totalChars === 0) return null;
+
+      const rs = getComputedStyle(document.documentElement);
+      const r = window.currentReport || {};
+      const label = customLabel || (isBlank
+        ? `Blank Canvas (${pagesSnap.length} पृष्ठ)`
+        : `रिपोर्ट: ${r.month || 'मासिक'} ${r.year || ''} (${pagesSnap.length} पृष्ठ)`);
+
+      const snapshot = {
+        id: 'draft_' + Date.now().toString(36),
+        savedAt: new Date().toISOString(),
+        savedTimeLabel: new Date().toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', second: '2-digit' }),
+        label,
+        isBlankMode: isBlank,
+        isPortrait: document.body.classList.contains('docx-blank-portrait'),
+        pageW: parseFloat(rs.getPropertyValue('--pms-page-w')) || 297,
+        pageH: parseFloat(rs.getPropertyValue('--pms-page-h')) || 210,
+        pages: pagesSnap,
+        currentReport: JSON.parse(JSON.stringify(r)),
+        richStyles: localStorage.getItem('pms_monthly_rich_styles_v3') || '',
+        tableSizes: localStorage.getItem('pms_monthly_table_sizes_v2') || '',
+        freeLayer: localStorage.getItem('pms_monthly_free_layer_v1') || '',
+        docxState: localStorage.getItem(DOCX_STATE_KEY) || ''
+      };
+
+      localStorage.setItem(AUTO_DRAFT_KEY, JSON.stringify(snapshot));
+
+      let hist = [];
+      try { hist = JSON.parse(localStorage.getItem(AUTO_DRAFT_HIST_KEY) || '[]'); } catch (_) { hist = []; }
+      if (!Array.isArray(hist)) hist = [];
+      const topFingerprint = hist[0] && hist[0].pages ? hist[0].pages.map(p => p.html).join('|') : '';
+      const curFingerprint = pagesSnap.map(p => p.html).join('|');
+      if (curFingerprint !== topFingerprint) {
+        hist.unshift(snapshot);
+        if (hist.length > 8) hist = hist.slice(0, 8);
+        localStorage.setItem(AUTO_DRAFT_HIST_KEY, JSON.stringify(hist));
+      }
+      updateRestoreDraftUi();
+      return snapshot;
+    } catch (e) {
+      console.warn('[AutoDraft] save failed:', e);
+      return null;
+    }
+  };
+
+  window.pmsRestoreAutoDraft = function (index = 0) {
+    const drafts = window.pmsGetAutoDrafts();
+    const draft = drafts[index] || drafts[0];
+    if (!draft || !Array.isArray(draft.pages) || !draft.pages.length) {
+      window.showToast?.('कोई सेव किया गया Auto-Draft नहीं मिला', 'warning');
+      return false;
+    }
+
+    window.wordRecordUndo?.();
+    if (draft.currentReport) {
+      try { window.currentReport = JSON.parse(JSON.stringify(draft.currentReport)); } catch (_) { }
+    }
+    try {
+      if (draft.richStyles) localStorage.setItem('pms_monthly_rich_styles_v3', draft.richStyles);
+      if (draft.tableSizes) localStorage.setItem('pms_monthly_table_sizes_v2', draft.tableSizes);
+      if (draft.freeLayer) localStorage.setItem('pms_monthly_free_layer_v1', draft.freeLayer);
+      if (draft.docxState) localStorage.setItem(DOCX_STATE_KEY, draft.docxState);
+    } catch (_) { }
+
+    // Clear previous extra pages cleanly
+    document.querySelectorAll('.a4-landscape-page[data-sejda-extra="1"]').forEach(el => {
+      document.getElementById(`badge_${el.id}`)?.remove();
+      el.remove();
+    });
+
+    if (draft.isBlankMode) {
+      document.body.classList.add('docx-blank-mode');
+      document.body.classList.toggle('docx-blank-portrait', !!draft.isPortrait);
+      ['page2', 'page3', 'badgePage2', 'badgePage3'].forEach(id => {
+        document.getElementById(id)?.classList.add('docx-blank-hidden');
+      });
+    } else {
+      try { localStorage.removeItem(BLANK_CANVAS_KEY); } catch (_) { }
+      document.body.classList.remove('docx-blank-mode', 'docx-blank-portrait');
+      ['page2', 'page3', 'badgePage2', 'badgePage3'].forEach(id => {
+        document.getElementById(id)?.classList.remove('docx-blank-hidden');
+      });
+    }
+
+    const docWrap = document.getElementById('reportDocumentWrapper');
+    let lastPageEl = document.getElementById('page1');
+    draft.pages.forEach((pgSpec, idx) => {
+      let targetEl = document.getElementById(pgSpec.id);
+      if (!targetEl && pgSpec.extra && docWrap) {
+        const created = createExtraBlankPageDom({
+          id: pgSpec.id,
+          orientation: pgSpec.orientation || (draft.isPortrait ? 'portrait' : 'landscape'),
+          html: pgSpec.html,
+          pageNum: idx + 1,
+          isPureBlank: draft.isBlankMode
+        });
+        if (lastPageEl && lastPageEl.parentNode === docWrap) {
+          lastPageEl.after(created.badge, created.page);
+        } else {
+          docWrap.append(created.badge, created.page);
+        }
+        targetEl = created.page;
+      }
+      if (targetEl) {
+        targetEl.innerHTML = pgSpec.html;
+        targetEl.classList.toggle('sejda-page-portrait', pgSpec.orientation === 'portrait');
+        lastPageEl = targetEl;
+      }
+    });
+
+    if (typeof window.pmsSetExactPageDimensions === 'function') {
+      window.pmsSetExactPageDimensions(draft.pageW || 297, draft.pageH || 210, true);
+    }
+    if (!draft.isBlankMode) {
+      const b1 = document.getElementById('badgePage1');
+      if (b1) b1.innerHTML = `<span>📄 पृष्ठ 1 / 3 (स्तम्भ 1 से 21)</span><span class="text-[11px] text-slate-500">A4 Landscape</span>`;
+      window.saveToLocalStorage?.();
+      window.syncMonthSelectorUI?.();
+    } else {
+      saveBlankCanvasState(draft.isPortrait ? 'portrait' : 'landscape');
+    }
+
+    window.richEnsureEditable?.();
+    window.installTableResizeHandles?.();
+    window.__pmsFreeBindAndSave?.();
+    window.applyZoom?.();
+    window.docxRenderRuler?.();
+    docxRenderOutlinePane();
+    window.docxUpdateStatusBar(1);
+    updateRestoreDraftUi();
+    window.showToast?.(`↺ Auto-Draft वापस लोड किया गया (${draft.savedTimeLabel || ''})`, 'success');
+    return true;
+  };
+
+  function getExtraBlankPagesList() {
+    return [...document.querySelectorAll('.a4-landscape-page[data-sejda-extra="1"]')].map(p => ({
+      id: p.id,
+      orientation: p.classList.contains('sejda-page-portrait') ? 'portrait' : 'landscape',
+      html: p.innerHTML
+    }));
+  }
 
   function saveBlankCanvasState(orientation) {
+    if (!document.body.classList.contains('docx-blank-mode')) return;
     const bodyEl = document.getElementById('docxBlankBody');
     const hdrEl = document.querySelector('#page1 > .official-letterhead');
+    const p1 = document.getElementById('page1');
     try {
       localStorage.setItem(BLANK_CANVAS_KEY, JSON.stringify({
         active: true,
         orientation: orientation || (document.body.classList.contains('docx-blank-portrait') ? 'portrait' : 'landscape'),
         letterheadHtml: hdrEl ? hdrEl.outerHTML : '',
-        html: bodyEl ? bodyEl.innerHTML : ''
+        html: bodyEl ? bodyEl.innerHTML : (p1 ? p1.innerHTML : ''),
+        extraPages: getExtraBlankPagesList()
       }));
     } catch (_) { }
   }
+
+  function createExtraBlankPageDom(spec) {
+    const page = document.createElement('div');
+    page.id = spec.id || ('blankPage_' + Date.now().toString(36));
+    page.dataset.sejdaExtra = '1';
+    page.dataset.blankPage = spec.isPureBlank ? '1' : '0';
+    page.dataset.orientation = spec.orientation || 'landscape';
+    page.className = 'a4-landscape-page bg-white text-black shadow-2xl mx-auto relative flex flex-col justify-between';
+    if (spec.orientation === 'portrait') page.classList.add('sejda-page-portrait');
+
+    if (spec.html) {
+      page.innerHTML = spec.html;
+    } else {
+      const ed = document.createElement('div');
+      ed.id = 'docxBlankBody_' + page.id;
+      ed.className = 'docx-blank-editor rich-edit-target';
+      ed.contentEditable = 'true';
+      ed.spellcheck = uiPrefs.spellCheck;
+      ed.dataset.placeholder = `पेज ${spec.pageNum || ''} — यहाँ लिखना शुरू करें या ऊपर से टेबल, इमेज, ड्रॉइंग जोड़ें…`;
+      ed.addEventListener('input', () => saveBlankCanvasState());
+      page.appendChild(ed);
+      const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+      svg.setAttribute('class', 'free-draw-svg');
+      svg.setAttribute('viewBox', spec.orientation === 'portrait' ? '0 0 794 1122' : '0 0 1122 793');
+      svg.setAttribute('preserveAspectRatio', 'none');
+      page.appendChild(svg);
+    }
+
+    // Wire inputs on restored body editors
+    page.querySelectorAll('.docx-blank-editor').forEach(ed => {
+      if (!ed.dataset.wiredBlank) {
+        ed.dataset.wiredBlank = '1';
+        ed.addEventListener('input', () => saveBlankCanvasState());
+      }
+    });
+
+    const badge = document.createElement('div');
+    badge.id = `badge_${page.id}`;
+    badge.className = 'page-tag-badge w-full max-w-[297mm] text-left text-xs font-bold text-sky-400 mt-5 mb-1 flex flex-wrap items-center justify-between gap-1.5 no-print px-1';
+    badge.innerHTML = `
+      <span>📄 पृष्ठ ${spec.pageNum || ''} (${spec.orientation === 'portrait' ? 'A4 Portrait' : 'A4 Landscape'})</span>
+      <span class="flex items-center gap-1">
+        <button type="button" onclick="docxAddBlankPage()" class="px-2 py-0.5 rounded bg-emerald-600/80 hover:bg-emerald-500 text-[10px] text-white font-bold">+ Add Page</button>
+        <button type="button" onclick="sejdaTogglePageOrientation('${page.id}')" class="px-1.5 py-0.5 rounded bg-slate-800 hover:bg-sky-600 text-[10px] text-slate-200">⟳ P/L</button>
+        <button type="button" onclick="docxDeleteBlankExtraPage('${page.id}')" class="px-1.5 py-0.5 rounded bg-rose-600/35 hover:bg-rose-600 text-[10px] text-rose-100">🗑️ हटाएँ</button>
+      </span>
+    `;
+    return { badge, page };
+  }
+
+  window.docxDeleteBlankExtraPage = function (pageId) {
+    const pg = document.getElementById(pageId);
+    if (!pg || pg.dataset.sejdaExtra !== '1') {
+      window.showToast?.('पहला मुख्य पेज हटाया नहीं जा सकता', 'warning');
+      return;
+    }
+    window.wordRecordUndo?.();
+    document.getElementById(`badge_${pageId}`)?.remove();
+    pg.remove();
+    saveBlankCanvasState();
+    docxRenderOutlinePane();
+    window.docxUpdateStatusBar(1);
+    window.showToast?.('अतिरिक्त पेज हटाया गया', 'info');
+  };
+
+  window.docxAddBlankPage = function (orientationOverride) {
+    const wrap = document.getElementById('reportDocumentWrapper');
+    if (!wrap) return;
+    window.wordRecordUndo?.();
+
+    const visiblePages = [...wrap.querySelectorAll('.a4-landscape-page')].filter(p => !p.classList.contains('docx-blank-hidden'));
+    const anchorPage = visiblePages[visiblePages.length - 1] || document.getElementById('page1');
+    if (!anchorPage) return;
+
+    const orient = orientationOverride || (document.body.classList.contains('docx-blank-portrait') || anchorPage.classList.contains('sejda-page-portrait') ? 'portrait' : 'landscape');
+    const newId = 'blankPage_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 5);
+    const { badge, page } = createExtraBlankPageDom({
+      id: newId,
+      orientation: orient,
+      html: '',
+      pageNum: visiblePages.length + 1,
+      isPureBlank: true
+    });
+
+    anchorPage.after(badge, page);
+    saveBlankCanvasState();
+    if (!document.body.classList.contains('docx-blank-mode') && typeof window.sejdaSaveExtraPages === 'function') {
+      window.sejdaSaveExtraPages();
+    }
+    window.richEnsureEditable?.();
+    window.installTableResizeHandles?.();
+    window.__pmsFreeBindAndSave?.();
+    window.applyZoom?.();
+    docxRenderOutlinePane();
+    const newIdx = [...document.querySelectorAll('.a4-landscape-page')].filter(p => !p.classList.contains('docx-blank-hidden')).indexOf(page) + 1;
+    window.docxUpdateStatusBar(newIdx);
+    page.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    setTimeout(() => page.querySelector('.docx-blank-editor')?.focus?.(), 60);
+    window.showToast?.(`📄 नया खाली पेज (Page ${newIdx}) जोड़ा गया!`, 'success');
+    return page;
+  };
+  window.pmsAddCanvasPage = window.docxAddBlankPage;
+
+  window.docxTogglePageLetterhead = function () {
+    const p1 = document.getElementById('page1');
+    if (!p1) return;
+    if (!window.__pmsOriginalLetterheadHtml) {
+      const origHdr = p1.querySelector(':scope > .official-letterhead, :scope > .official-header');
+      if (origHdr) window.__pmsOriginalLetterheadHtml = origHdr.outerHTML;
+    }
+    window.wordRecordUndo?.();
+    const existing = p1.querySelector(':scope > .official-letterhead');
+    if (existing) {
+      existing.remove();
+      saveBlankCanvasState();
+      window.showToast?.('स्कूल लेटरहेड हटाया गया (Pure Blank Canvas)', 'info');
+      return;
+    }
+    if (window.__pmsOriginalLetterheadHtml) {
+      p1.insertAdjacentHTML('afterbegin', window.__pmsOriginalLetterheadHtml);
+      const liveHdr = p1.querySelector(':scope > .official-letterhead');
+      if (liveHdr) liveHdr.addEventListener('input', () => saveBlankCanvasState());
+      window.richEnsureEditable?.();
+      saveBlankCanvasState();
+      window.showToast?.('🏫 स्कूल लेटरहेड जोड़ा गया', 'success');
+    } else {
+      window.showToast?.('लेटरहेड टेम्पलेट उपलब्ध नहीं है', 'warning');
+    }
+  };
 
   window.docxSetCanvasOrientation = function (orientation = 'landscape') {
     const isPortrait = orientation === 'portrait';
@@ -927,19 +1253,31 @@
     });
     const b1 = document.getElementById('badgePage1');
     if (b1 && document.body.classList.contains('docx-blank-mode')) {
-      b1.innerHTML = `<span>📄 नया खाली कैनवास (Blank Page)</span><span class="text-[11px] text-slate-500">A4 ${isPortrait ? 'Portrait (210×297 mm)' : 'Landscape (297×210 mm)'}</span>`;
+      b1.innerHTML = `
+        <span>📄 नया खाली कैनवास (Pure Blank Page · A4 ${isPortrait ? 'Portrait 210×297 mm' : 'Landscape 297×210 mm'})</span>
+        <span class="flex items-center gap-1.5">
+          <button type="button" onclick="docxAddBlankPage()" class="px-2 py-0.5 rounded bg-emerald-600 hover:bg-emerald-500 text-[10px] text-white font-bold">+ Add Page</button>
+          <button type="button" onclick="docxTogglePageLetterhead()" class="px-2 py-0.5 rounded bg-slate-700 hover:bg-sky-600 text-[10px] text-white">🏫 Letterhead</button>
+          <button type="button" onclick="pmsRestoreAutoDraft(0)" class="px-2 py-0.5 rounded bg-amber-600/90 hover:bg-amber-500 text-[10px] text-white font-bold">↺ Draft</button>
+        </span>`;
     }
     window.docxRenderRuler();
     window.docxSyncPropsFromSelection?.();
     if (document.body.classList.contains('docx-blank-mode')) saveBlankCanvasState(orientation);
     if (window.innerWidth < 768) window.fitDocumentWidth?.(true);
-    window.showToast?.(`पेज ओरिएंटेशन: A4 ${isPortrait ? 'Portrait (खड़ा)' : 'Landscape (आड़ा)'} (${w}×${h} mm)`, 'info');
   };
 
-  window.docxStartEmptyCanvas = function (orientation = 'landscape', restoredHtml = null, restoredHdrHtml = null) {
+  window.docxStartEmptyCanvas = function (orientation = 'landscape', restoredHtml = null, restoredHdrHtml = null, opts = {}) {
     const p1 = document.getElementById('page1');
     if (!p1) return;
-    if (!restoredHtml) window.wordRecordUndo?.();
+    const isRestoringSaved = (restoredHtml !== null) || !!opts.skipAutoDraft;
+
+    // 1. Archive current visible document safely into Auto-Draft BEFORE clearing!
+    let autoSaved = null;
+    if (!isRestoringSaved) {
+      autoSaved = window.pmsSaveAutoDraftBeforeBlank();
+      window.wordRecordUndo?.();
+    }
 
     // Backup original PMS Page 1 template & official school letterhead once before clearing
     if (!window.__pmsOriginalPage1Html && !document.body.classList.contains('docx-blank-mode')) {
@@ -954,20 +1292,21 @@
     ['page2', 'page3', 'badgePage2', 'badgePage3'].forEach(id => {
       document.getElementById(id)?.classList.add('docx-blank-hidden');
     });
-    document.querySelectorAll('.a4-landscape-page[data-sejda-extra="1"]').forEach(x => x.remove());
+    document.querySelectorAll('.a4-landscape-page[data-sejda-extra="1"]').forEach(x => {
+      document.getElementById(`badge_${x.id}`)?.remove();
+      x.remove();
+    });
     window.setPageViewMode?.('all');
 
-    // Keep official school letterhead at top + clean blank editable body + SVG drawing canvas
+    // Pure Blank Page by default (only include letterhead when explicitly requested/restored)
     const existingSvg = p1.querySelector(':scope > .free-draw-svg');
     p1.innerHTML = '';
 
-    const hdrHtml = restoredHdrHtml || window.__pmsOriginalLetterheadHtml || '';
+    const hdrHtml = restoredHdrHtml || (opts && opts.includeLetterhead ? (window.__pmsOriginalLetterheadHtml || '') : '');
     if (hdrHtml) {
       p1.insertAdjacentHTML('beforeend', hdrHtml);
       const liveHdr = p1.querySelector(':scope > .official-letterhead, :scope > .official-header');
-      if (liveHdr) {
-        liveHdr.addEventListener('input', () => saveBlankCanvasState());
-      }
+      if (liveHdr) liveHdr.addEventListener('input', () => saveBlankCanvasState());
     }
 
     const blankBody = document.createElement('div');
@@ -975,11 +1314,33 @@
     blankBody.className = 'docx-blank-editor rich-edit-target';
     blankBody.contentEditable = 'true';
     blankBody.spellcheck = uiPrefs.spellCheck;
-    blankBody.dataset.placeholder = 'यहाँ पत्र / सूचना / नया दस्तावेज़ लिखना शुरू करें — ऊपर से टेबल, फ़ॉन्ट, स्टाइल, हस्ताक्षर या ड्रॉइंग भी जोड़ सकते हैं…';
+    blankBody.dataset.placeholder = 'बिल्कुल खाली कैनवास तैयार है — यहाँ लिखना शुरू करें या ऊपर से टेबल, इमेज, सिग्नेचर, ड्रॉइंग या "+ Add Page" जोड़ें…';
     if (restoredHtml) blankBody.innerHTML = restoredHtml;
     blankBody.addEventListener('input', () => saveBlankCanvasState());
     p1.appendChild(blankBody);
-    if (existingSvg) p1.appendChild(existingSvg);
+    if (existingSvg) {
+      existingSvg.innerHTML = '';
+      p1.appendChild(existingSvg);
+    }
+
+    // Restore extra blank pages if loading saved multi-page blank canvas
+    if (Array.isArray(opts?.extraPages) && opts.extraPages.length) {
+      const wrap = document.getElementById('reportDocumentWrapper');
+      let anchor = p1;
+      opts.extraPages.forEach((ep, i) => {
+        const created = createExtraBlankPageDom({
+          id: ep.id,
+          orientation: ep.orientation || orientation,
+          html: ep.html || '',
+          pageNum: i + 2,
+          isPureBlank: true
+        });
+        if (wrap && anchor.parentNode === wrap) {
+          anchor.after(created.badge, created.page);
+          anchor = created.page;
+        }
+      });
+    }
 
     window.docxSetCanvasOrientation(orientation === 'portrait' ? 'portrait' : 'landscape');
     window.richEnsureEditable?.();
@@ -988,8 +1349,14 @@
     saveBlankCanvasState(orientation === 'portrait' ? 'portrait' : 'landscape');
     window.docxUpdateStatusBar(1);
     docxRenderOutlinePane();
+    updateRestoreDraftUi();
     setTimeout(() => blankBody.focus?.(), 60);
-    window.showToast?.(`स्कूल लेटरहेड के साथ नया ${orientation === 'portrait' ? 'Portrait' : 'Landscape'} दस्तावेज़ तैयार है!`, 'success');
+    if (!isRestoringSaved) {
+      const msg = autoSaved
+        ? `💾 वर्तमान कार्य Auto-Draft में सेव + नया खाली ${orientation === 'portrait' ? 'Portrait' : 'Landscape'} कैनवास लोड!`
+        : `📄 नया बिल्कुल खाली ${orientation === 'portrait' ? 'Portrait' : 'Landscape'} कैनवास लोड किया गया!`;
+      window.showToast?.(msg, 'success');
+    }
   };
 
   window.docxRestoreReportTemplate = function () {
@@ -1081,12 +1448,16 @@
     document.getElementById('btnDocxKpiToggle')?.classList.toggle('bg-white/25', uiPrefs.kpiVisible);
 
     setTimeout(() => {
+      updateRestoreDraftUi();
       try {
         const rawBlank = localStorage.getItem(BLANK_CANVAS_KEY);
         if (rawBlank) {
           const bData = JSON.parse(rawBlank);
           if (bData && bData.active) {
-            window.docxStartEmptyCanvas(bData.orientation || 'landscape', bData.html || '', bData.letterheadHtml || '');
+            window.docxStartEmptyCanvas(bData.orientation || 'landscape', bData.html || '', bData.letterheadHtml || '', {
+              skipAutoDraft: true,
+              extraPages: Array.isArray(bData.extraPages) ? bData.extraPages : []
+            });
           }
         }
       } catch (_) { }

@@ -63,48 +63,163 @@ body.syncfusion-light-ui #appHeader #v3Search::placeholder {
   color: rgba(255, 255, 255, 0.72) !important;
 }
 
-/* Fixed Top-Header Bottom Shelf for Easy-Access Undo / Redo / Full Reset */
+/* Fixed Top-Header Bottom Shelf for Always-Open & Highlighted Undo / Redo / Add Page / Draft / Reset */
 .top-undo-redo-strip {
+  display: block !important;
   width: 100%;
-  background: rgba(15, 23, 42, 0.92);
-  border-top: 1px solid rgba(255, 255, 255, 0.14);
-  padding: 4px 0;
+  background: linear-gradient(90deg, rgba(15, 23, 42, 0.97), rgba(30, 41, 59, 0.96));
+  border-top: 1px solid rgba(251, 191, 36, 0.28);
+  padding: 5px 0;
+  box-shadow: 0 3px 10px rgba(0, 0, 0, 0.22);
 }
 body.syncfusion-light-ui .top-undo-redo-strip {
-  background: #1a3d72;
-  border-top: 1px solid rgba(255, 255, 255, 0.22);
+  background: linear-gradient(90deg, #13315c, #1a3d72);
+  border-top: 1px solid rgba(251, 191, 36, 0.4);
+}
+.header-ur-btn {
+  height: 28px;
+  padding: 0 8px;
+  border-radius: 6px;
+  font-size: 11px;
+  font-weight: 800;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  cursor: pointer;
+  touch-action: manipulation;
+  transition: transform 0.1s ease, box-shadow 0.15s ease, opacity 0.15s ease;
 }
 .undo-redo-pill {
-  height: 30px;
+  height: 31px;
   padding: 0 11px;
-  border-radius: 7px;
+  border-radius: 8px;
   background: rgba(255, 255, 255, 0.16);
-  border: 1px solid rgba(255, 255, 255, 0.3);
+  border: 1.5px solid rgba(255, 255, 255, 0.34);
   color: #ffffff;
   font-size: 12px;
-  font-weight: 700;
+  font-weight: 800;
   display: inline-flex;
   align-items: center;
   gap: 5px;
   cursor: pointer;
   touch-action: manipulation;
-  transition: transform 0.1s ease, background 0.15s ease, opacity 0.15s ease;
+  transition: transform 0.1s ease, background 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease;
 }
 .undo-redo-pill:hover {
-  background: rgba(255, 255, 255, 0.28);
+  filter: brightness(1.08);
 }
-.undo-redo-pill:active {
+.undo-redo-pill:active,
+.header-ur-btn:active {
   transform: scale(0.95);
 }
-.undo-redo-pill:disabled {
-  opacity: 0.45;
+
+/* Highlighted Undo (Amber/Gold) & Redo (Sky/Cyan) across all toolbars */
+.ur-undo-highlight {
+  background: linear-gradient(135deg, #f59e0b, #d97706) !important;
+  border: 1.5px solid #fde68a !important;
+  color: #ffffff !important;
+  box-shadow: 0 2px 10px rgba(245, 158, 11, 0.42), inset 0 1px 0 rgba(255, 255, 255, 0.25) !important;
+}
+.ur-undo-highlight.ur-has-history {
+  box-shadow: 0 0 0 2px rgba(251, 191, 36, 0.45), 0 4px 14px rgba(245, 158, 11, 0.55) !important;
+}
+.ur-undo-highlight:disabled,
+.ur-undo-highlight.ur-empty-history {
+  background: rgba(245, 158, 11, 0.24) !important;
+  border-color: rgba(251, 191, 36, 0.65) !important;
+  color: #fef3c7 !important;
+  opacity: 0.85 !important;
+  box-shadow: none !important;
+}
+
+.ur-redo-highlight {
+  background: linear-gradient(135deg, #0ea5e9, #2563eb) !important;
+  border: 1.5px solid #bae6fd !important;
+  color: #ffffff !important;
+  box-shadow: 0 2px 10px rgba(14, 165, 233, 0.42), inset 0 1px 0 rgba(255, 255, 255, 0.25) !important;
+}
+.ur-redo-highlight.ur-has-history {
+  box-shadow: 0 0 0 2px rgba(56, 189, 248, 0.45), 0 4px 14px rgba(14, 165, 233, 0.55) !important;
+}
+.ur-redo-highlight:disabled,
+.ur-redo-highlight.ur-empty-history {
+  background: rgba(14, 165, 233, 0.22) !important;
+  border-color: rgba(56, 189, 248, 0.6) !important;
+  color: #e0f2fe !important;
+  opacity: 0.85 !important;
+  box-shadow: none !important;
+}
+
+.ur-count-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 16px;
+  height: 16px;
+  padding: 0 4px;
+  border-radius: 999px;
+  background: rgba(15, 23, 42, 0.85);
+  color: #fde68a;
+  font-size: 9.5px;
+  font-weight: 800;
+  line-height: 1;
+}
+
+/* Status bar, Office Ribbon & Light-UI overrides for highlighted Undo/Redo */
+body.syncfusion-light-ui .office-btn.ur-undo-highlight.ur-has-history,
+body.syncfusion-light-ui .mobile-dock-btn.ur-undo-highlight.ur-has-history,
+.de-status-btn.ur-undo-highlight.ur-has-history {
+  background: linear-gradient(135deg, #f59e0b, #d97706) !important;
+  border: 1.5px solid #fde68a !important;
+  color: #ffffff !important;
+}
+body.syncfusion-light-ui .office-btn.ur-redo-highlight.ur-has-history,
+body.syncfusion-light-ui .mobile-dock-btn.ur-redo-highlight.ur-has-history,
+.de-status-btn.ur-redo-highlight.ur-has-history {
+  background: linear-gradient(135deg, #0ea5e9, #2563eb) !important;
+  border: 1.5px solid #bae6fd !important;
+  color: #ffffff !important;
+}
+body.syncfusion-light-ui .office-btn.ur-undo-highlight.ur-empty-history,
+.de-status-btn.ur-undo-highlight.ur-empty-history,
+body.syncfusion-light-ui .mobile-dock-btn.ur-undo-highlight.ur-empty-history {
+  background: #fef3c7 !important;
+  border: 1px solid #f59e0b !important;
+  color: #92400e !important;
+  opacity: 0.9 !important;
+}
+body.syncfusion-light-ui .office-btn.ur-redo-highlight.ur-empty-history,
+.de-status-btn.ur-redo-highlight.ur-empty-history,
+body.syncfusion-light-ui .mobile-dock-btn.ur-redo-highlight.ur-empty-history {
+  background: #e0f2fe !important;
+  border: 1px solid #0284c7 !important;
+  color: #075985 !important;
+  opacity: 0.9 !important;
+}
+
+.undo-redo-pill.add-page-pill {
+  background: rgba(16, 185, 129, 0.3);
+  border-color: rgba(110, 231, 183, 0.65);
+  color: #ecfdf5;
+}
+.undo-redo-pill.add-page-pill:hover {
+  background: rgba(5, 150, 105, 0.85);
+}
+.undo-redo-pill.restore-draft-pill {
+  background: rgba(217, 119, 6, 0.35);
+  border-color: rgba(252, 211, 77, 0.7);
+  color: #fef3c7;
+}
+.undo-redo-pill.blank-canvas-pill {
+  background: rgba(56, 189, 248, 0.25);
+  border-color: rgba(125, 211, 252, 0.6);
 }
 .undo-redo-pill.reset-pill {
-  background: rgba(244, 63, 94, 0.28);
-  border-color: rgba(253, 164, 175, 0.55);
+  background: rgba(244, 63, 94, 0.3);
+  border-color: rgba(253, 164, 175, 0.6);
 }
 .undo-redo-pill.reset-pill:hover {
-  background: rgba(225, 29, 72, 0.75);
+  background: rgba(225, 29, 72, 0.82);
 }
 
 /* KPI Slim Strip in Fluent Light UI */

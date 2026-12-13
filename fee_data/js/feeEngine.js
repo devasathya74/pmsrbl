@@ -5,14 +5,38 @@
 const FeeEngine = {
   /**
    * Determine the month index (1-12) for a given date in April-March session.
-   * April = 1, May = 2, ..., August = 5, ..., March = 12
+   * April = 1, May = 2, ..., August = 5, ..., December = 9, January = 10, March = 12
    */
   getMonthIndexFromDate(dateStr) {
     if (!dateStr) return 1;
-    const date = new Date(dateStr);
-    const month = date.getMonth(); // 0-11 (Jan=0, Apr=3, Aug=7, Dec=11)
+    let month;
+    const isoMatch = String(dateStr).match(/^\d{4}-(\d{2})/);
+    if (isoMatch) {
+      month = parseInt(isoMatch[1], 10) - 1; // 0-11
+    } else {
+      const date = new Date(dateStr);
+      if (isNaN(date.getTime())) return 1;
+      month = date.getMonth();
+    }
     if (month >= 3) return month - 2;
     return month + 10;
+  },
+
+  /**
+   * Get current calendar month index (1-12) in the April-March academic session.
+   */
+  getCurrentSessionMonthIndex() {
+    const now = new Date();
+    const month = now.getMonth(); // 0-11 (Jan=0, Apr=3, Dec=11)
+    return month >= 3 ? month - 2 : month + 10;
+  },
+
+  /**
+   * Get current month metadata object from CONFIG.months
+   */
+  getCurrentSessionMonth() {
+    const idx = this.getCurrentSessionMonthIndex();
+    return CONFIG.months.find(m => m.index === idx) || CONFIG.months[0];
   },
 
   /**
@@ -81,6 +105,98 @@ const FeeEngine = {
   },
 
   /**
+   * Exclude reversed, diary, and fee card records from core fee collection totals.
+   */
+  isCoreFeePayment(p) {
+    if (!p || p.status === 'REVERSED') return false;
+    const feeType = String(p.feeType || '').trim().toUpperCase();
+    const monthKey = String(p.monthKey || p.month || '').trim().toUpperCase();
+    const excluded = ['DIARY', 'FEE_CARD', 'FEECARD'];
+    return !excluded.includes(feeType) && !excluded.includes(monthKey);
+  },
+
+  /**
+   * Determine the fee starting month index (1-12) for a student in the April-March session.
+   * Priority: explicit feeStartMonth / lateAdmissionStartMonth -> admissionDate (if within session >= 2026-04-01) -> 1 (April).
+   */
+  getFeeStartMonthIndex(student) {
+    if (!student) return 1;
+    const explicitKey = student.feeStartMonth || (student.lateAdmissionMonthlyWaiver ? student.lateAdmissionStartMonth : null);
+    if (explicitKey) {
+      const mObj = CONFIG.months.find(m => m.key === String(explicitKey).toUpperCase());
+      if (mObj) return mObj.index;
+    }
+    if (student.admissionDate && String(student.admissionDate) >= '2026-04-01') {
+      return this.getMonthIndexFromDate(student.admissionDate);
+    }
+    return 1;
+  },
+
+  /**
+   * Determine the earliest paid month index (1-12) from active MONTHLY or TRANSPORT payments.
+   */
+  getFirstPaidMonthIndex(studentId, payments = []) {
+    if (!studentId || !Array.isArray(payments) || payments.length === 0) return null;
+    let minIdx = null;
+    for (const p of payments) {
+      if (!p || p.studentId !== studentId || p.status === 'REVERSED') continue;
+      if ((Number(p.amount) || 0) <= 0) continue;
+      const fType = String(p.feeType || 'MONTHLY').toUpperCase();
+      if (fType !== 'MONTHLY' && fType !== 'TRANSPORT') continue;
+      const pKey = String(p.monthKey || p.month || p.rawMonth || '').trim().toLowerCase();
+      if (!pKey) continue;
+      const mObj = CONFIG.months.find(m => m.key.toLowerCase() === pKey || m.name.toLowerCase() === pKey);
+      if (mObj && (minIdx === null || mObj.index < minIdx)) {
+        minIdx = mObj.index;
+      }
+    }
+    return minIdx;
+  },
+
+  /**
+   * Determine effective fee starting month index (1-12) combining explicit settings,
+   * admissionDate, and earliest recorded payment (firstPaidMonthIdx).
+   */
+  getEffectiveStartMonthInfo(student, payments = []) {
+    if (!student) return { startMonthIdx: 1, startMonthName: 'April', source: 'default', firstPaidMonthIdx: null };
+
+    let baseStartIdx = 1;
+    let source = 'default';
+    const explicitKey = (student.feeStartMonth && student.feeStartMonth !== 'APR')
+      ? student.feeStartMonth
+      : (student.lateAdmissionMonthlyWaiver ? student.lateAdmissionStartMonth : null);
+
+    if (explicitKey) {
+      const mObj = CONFIG.months.find(m => m.key === String(explicitKey).toUpperCase());
+      if (mObj) {
+        baseStartIdx = mObj.index;
+        source = 'explicit';
+      }
+    } else if (student.admissionDate && String(student.admissionDate) > '2026-04-30') {
+      baseStartIdx = this.getMonthIndexFromDate(student.admissionDate);
+      if (baseStartIdx > 1) source = 'admission';
+    }
+
+    const firstPaidMonthIdx = this.getFirstPaidMonthIndex(student.id, payments);
+    let effectiveStartIdx = baseStartIdx;
+
+    // If student has an explicit April override, keep April; otherwise earliest payment sets prior months to Nil
+    const hasExplicitAprilOverride = Boolean(student.forceAprilStart);
+    if (!hasExplicitAprilOverride && firstPaidMonthIdx && firstPaidMonthIdx > effectiveStartIdx) {
+      effectiveStartIdx = firstPaidMonthIdx;
+      source = 'first_payment';
+    }
+
+    const mObj = CONFIG.months.find(m => m.index === effectiveStartIdx) || CONFIG.months[0];
+    return {
+      startMonthIdx: effectiveStartIdx,
+      startMonthName: mObj.name,
+      source,
+      firstPaidMonthIdx
+    };
+  },
+
+  /**
    * Main calculation function to generate complete fee ledger and outstanding summary
    */
   calculateStudentFee(student, payments = [], classOverrides = [], studentOverrides = [], targetMonthIdx = 12) {
@@ -88,26 +204,13 @@ const FeeEngine = {
     const monthlyDiscount = this.calculateMonthlyDiscount(student, baseMonthlyFee);
     const finalMonthlyPayable = Math.max(0, baseMonthlyFee - monthlyDiscount);
 
-    // Admission Date Month Index
-    let admissionMonthIdx = 1;
-    if (student.lateAdmissionMonthlyWaiver && student.lateAdmissionStartMonth) {
-      const mObj = CONFIG.months.find(m => m.key === student.lateAdmissionStartMonth);
-      if (mObj) admissionMonthIdx = mObj.index;
-    } else if (student.admissionDate) {
-      admissionMonthIdx = this.getMonthIndexFromDate(student.admissionDate);
-    }
-    
-    // Late Admission Previous Months Monthly Fee Waiver:
-    // Only previous months prior to admission month are 100% OFF/Exempted
-    const isLateAdmission = Boolean(
-      (student.lateAdmissionMonthlyWaiver && admissionMonthIdx > 1) ||
-      (student.exemptPreviousMonths && admissionMonthIdx >= 5) ||
-      (admissionMonthIdx >= 5 && student.admissionDate && student.admissionDate >= '2026-08-01')
-    );
+    // All months strictly before effective starting month are Nil (₹0 / Exempt) for both Tuition & Transport
+    const startInfo = this.getEffectiveStartMonthInfo(student, payments);
+    const startMonthIdx = startInfo.startMonthIdx;
 
     // 1. Build Monthly Tuition Ledger (12 Months)
     const monthlyLedger = CONFIG.months.map(m => {
-      const isExempt = isLateAdmission && (m.index < admissionMonthIdx);
+      const isExempt = m.index < startMonthIdx;
       const monthBase = isExempt ? 0 : baseMonthlyFee;
       const monthDiscount = isExempt ? 0 : monthlyDiscount;
       const monthPayable = isExempt ? 0 : finalMonthlyPayable;
@@ -122,11 +225,11 @@ const FeeEngine = {
         return pKey === mKey || pKey === mName;
       });
 
-      const totalPaid = monthPayments.reduce((sum, p) => sum + (Number(p.amount) || 0), 0);
+      const totalPaid = isExempt ? 0 : monthPayments.reduce((sum, p) => sum + (Number(p.amount) || 0), 0);
 
       let status = 'Pending';
       if (isExempt) {
-        status = 'Exempt';
+        status = 'Nil';
       } else if (totalPaid >= monthPayable && monthPayable > 0) {
         status = 'Paid';
       } else if (totalPaid > 0) {
@@ -172,36 +275,14 @@ const FeeEngine = {
       admissionStatus = 'Partially Paid';
     }
 
-    // 3. School Diary Fee Calculation
-    const baseDiaryFee = CONFIG.defaultCharges.diaryFee || 100;
-    const diaryPayments = payments.filter(p => {
-      if (p.studentId !== student.id || p.status === 'REVERSED') return false;
-      const feeType = (p.feeType || '').toUpperCase();
-      const monthKey = (p.monthKey || p.month || '').toUpperCase();
-      return feeType === 'DIARY' || monthKey === 'DIARY';
-    });
-    const diaryPaid = diaryPayments.reduce((sum, p) => sum + (Number(p.amount) || 0), 0);
-    const diaryBalance = Math.max(0, baseDiaryFee - diaryPaid);
-    let diaryStatus = diaryPaid >= baseDiaryFee ? 'Paid' : (diaryPaid > 0 ? 'Partially Paid' : 'Pending');
-
-    // 4. Fee Card Calculation
-    const baseFeeCardFee = CONFIG.defaultCharges.feeCardFee || 20;
-    const feeCardPayments = payments.filter(p => {
-      if (p.studentId !== student.id || p.status === 'REVERSED') return false;
-      const feeType = (p.feeType || '').toUpperCase();
-      const monthKey = (p.monthKey || p.month || '').toUpperCase();
-      return feeType === 'FEE_CARD' || feeType === 'FEECARD' || monthKey === 'FEE_CARD' || monthKey === 'FEECARD';
-    });
-    const feeCardPaid = feeCardPayments.reduce((sum, p) => sum + (Number(p.amount) || 0), 0);
-    const feeCardBalance = Math.max(0, baseFeeCardFee - feeCardPaid);
-    let feeCardStatus = feeCardPaid >= baseFeeCardFee ? 'Paid' : (feeCardPaid > 0 ? 'Partially Paid' : 'Pending');
-
-    // 5. Transport Service Calculation (For Students Availing Transport)
+    // 3. Transport Service Calculation (June & pre-admission months are Nil / ₹0 for all students)
     const isTransportAvailed = Boolean(student.transportRequired || student.isTransportAvailed || student.transportService);
     const monthlyTransportRate = isTransportAvailed ? (Number(student.transportMonthlyFee) || CONFIG.defaultCharges.transportFee || 300) : 0;
 
     const transportLedger = CONFIG.months.map(m => {
-      const isExempt = !isTransportAvailed || (isLateAdmission && m.index < admissionMonthIdx);
+      const isJuneVacation = m.key === 'JUN';
+      const isPreStart = m.index < startMonthIdx;
+      const isExempt = !isTransportAvailed || isJuneVacation || isPreStart;
       const payable = isExempt ? 0 : monthlyTransportRate;
 
       // Find transport payments for this month
@@ -215,11 +296,13 @@ const FeeEngine = {
         return pKey === mKey || pKey === mName;
       });
 
-      const totalPaid = monthTransPayments.reduce((sum, p) => sum + (Number(p.amount) || 0), 0);
+      const totalPaid = isExempt ? 0 : monthTransPayments.reduce((sum, p) => sum + (Number(p.amount) || 0), 0);
 
       let status = 'Pending';
-      if (!isTransportAvailed || isExempt) {
+      if (!isTransportAvailed) {
         status = 'Not Applicable';
+      } else if (isJuneVacation || isPreStart) {
+        status = 'Nil';
       } else if (totalPaid >= payable && payable > 0) {
         status = 'Paid';
       } else if (totalPaid > 0) {
@@ -232,6 +315,7 @@ const FeeEngine = {
         monthKey: m.key,
         monthName: m.name,
         monthIndex: m.index,
+        isJuneVacation,
         payable,
         paid: totalPaid,
         balance: Math.max(0, payable - totalPaid),
@@ -240,7 +324,7 @@ const FeeEngine = {
       };
     });
 
-    const pendingTransportList = transportLedger.filter(m => m.monthIndex <= targetMonthIdx && m.status !== 'Not Applicable' && (m.status === 'Pending' || m.status === 'Partially Paid'));
+    const pendingTransportList = transportLedger.filter(m => m.monthIndex <= targetMonthIdx && (m.status === 'Pending' || m.status === 'Partially Paid'));
     const transportFeePendingTotal = pendingTransportList.reduce((sum, m) => sum + m.balance, 0);
     const transportTotalPaid = transportLedger.reduce((sum, m) => sum + m.paid, 0);
 
@@ -249,10 +333,15 @@ const FeeEngine = {
     const pendingMonthlyList = applicableMonthsUpToTarget.filter(m => m.status === 'Pending' || m.status === 'Partially Paid');
     const monthlyFeePendingTotal = pendingMonthlyList.reduce((sum, m) => sum + m.balance, 0);
     
-    const totalPendingAmount = monthlyFeePendingTotal + transportFeePendingTotal + admissionBalance + diaryBalance + feeCardBalance;
+    // Total pending excludes Diary and Fee Card
+    const totalPendingAmount = monthlyFeePendingTotal + transportFeePendingTotal + admissionBalance;
 
     return {
       student,
+      startMonthIdx,
+      startMonthName: startInfo.startMonthName,
+      startMonthSource: startInfo.source,
+      firstPaidMonthIdx: startInfo.firstPaidMonthIdx,
       baseMonthlyFee,
       monthlyDiscount,
       finalMonthlyPayable,
@@ -267,20 +356,20 @@ const FeeEngine = {
         payments: admissionPayments
       },
       diaryFee: {
-        baseAmount: baseDiaryFee,
-        payable: baseDiaryFee,
-        paid: diaryPaid,
-        balance: diaryBalance,
-        status: diaryStatus,
-        payments: diaryPayments
+        baseAmount: 0,
+        payable: 0,
+        paid: 0,
+        balance: 0,
+        status: 'Disabled',
+        payments: []
       },
       feeCard: {
-        baseAmount: baseFeeCardFee,
-        payable: baseFeeCardFee,
-        paid: feeCardPaid,
-        balance: feeCardBalance,
-        status: feeCardStatus,
-        payments: feeCardPayments
+        baseAmount: 0,
+        payable: 0,
+        paid: 0,
+        balance: 0,
+        status: 'Disabled',
+        payments: []
       },
       transport: {
         isAvailed: isTransportAvailed,
@@ -300,8 +389,8 @@ const FeeEngine = {
       monthlyFeePendingTotal,
       transportFeePendingTotal,
       admissionFeePendingTotal: admissionBalance,
-      diaryFeePendingTotal: diaryBalance,
-      feeCardPendingTotal: feeCardBalance,
+      diaryFeePendingTotal: 0,
+      feeCardPendingTotal: 0,
       totalPendingAmount
     };
   }

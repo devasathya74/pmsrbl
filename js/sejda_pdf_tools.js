@@ -436,6 +436,7 @@
   }
 
   function restoreExtraPages() {
+    if (document.body.classList.contains('docx-blank-mode')) return;
     let extras = [];
     try { extras = JSON.parse(localStorage.getItem(EXTRA_PAGES_KEY) || '[]'); } catch (_) { return; }
     if (!Array.isArray(extras) || !extras.length) return;
@@ -455,15 +456,21 @@
     window.richEnsureEditable?.();
   }
 
+  window.sejdaSaveExtraPages = saveExtraPages;
+
   window.sejdaAddPageAfter = function (isBlank = true) {
+    if (isBlank && document.body.classList.contains('docx-blank-mode') && typeof window.docxAddBlankPage === 'function') {
+      return window.docxAddBlankPage();
+    }
     const a = api();
-    const curPage = a?.getActivePage() || document.getElementById('page3');
+    const curPage = a?.getActivePage() || document.getElementById('page3') || document.getElementById('page1');
     if (!curPage) return;
+    const curOrient = curPage.classList.contains('sejda-page-portrait') || document.body.classList.contains('docx-blank-portrait') ? 'portrait' : 'landscape';
     const newId = 'extraPage_' + Date.now().toString(36);
     const spec = {
       id: newId,
       afterId: curPage.id,
-      orientation: 'landscape',
+      orientation: curOrient,
       badgeTitle: isBlank ? 'अतिरिक्त पृष्ठ' : 'डुप्लिकेट पृष्ठ',
       html: isBlank ? '' : curPage.innerHTML
     };
@@ -479,6 +486,7 @@
     window.richEnsureEditable?.();
     window.installTableResizeHandles?.();
     window.applyZoom?.();
+    window.docxUpdateStatusBar?.();
     page.scrollIntoView({ behavior: 'smooth', block: 'start' });
     window.showToast?.(isBlank ? '📄 नया अतिरिक्त पृष्ठ जोड़ा गया' : '⎘ पृष्ठ की डुप्लिकेट बनाई गई', 'success');
   };

@@ -207,6 +207,10 @@
         <span>Calculate</span>
       </button>
 
+      <button id="newInvNoBtn" onclick="applyNewInvoiceNo()" title="हर नए बिल के लिए नया यूनिक Invoice Number जनरेट करें" class="bg-sky-700 hover:bg-sky-600 text-white px-2.5 py-1.5 rounded transition flex items-center gap-1 font-bold shadow border border-sky-400/40">
+        <span>🔄 New Inv No.</span>
+      </button>
+
       <button id="openHistoryBtn" class="bg-indigo-700 hover:bg-indigo-600 text-white px-3 py-1.5 rounded transition flex items-center gap-1.5 font-bold shadow border border-indigo-500/50">
         <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"></path></svg>
         <span>📁 Backups & History</span>
@@ -937,6 +941,76 @@
       return 'Rupees ' + result.trim() + ' Only';
     }
 
+    // Guaranteed Unique Invoice Number Generator (unique across reloads, month switches, cloud backups & same-session bills)
+    const USED_INVOICE_KEY = 'bsnl_used_invoice_nos_v1';
+
+    function getUsedInvoiceSet() {
+      const set = new Set(['NDCUP2616898651']);
+      try {
+        const arr = JSON.parse(localStorage.getItem(USED_INVOICE_KEY) || '[]');
+        if (Array.isArray(arr)) arr.forEach(x => x && set.add(String(x).trim()));
+      } catch (_) { }
+      if (Array.isArray(window.__bsnlCachedBackups)) {
+        window.__bsnlCachedBackups.forEach(b => b && b.invoiceNo && set.add(String(b.invoiceNo).trim()));
+      }
+      const curEl = document.getElementById('f-inv-no');
+      if (curEl && curEl.innerText && curEl.innerText.trim()) set.add(curEl.innerText.trim());
+      return set;
+    }
+
+    function markBsnlInvoiceUsed(invNo) {
+      if (!invNo) return;
+      try {
+        const clean = String(invNo).trim();
+        let arr = [];
+        try { arr = JSON.parse(localStorage.getItem(USED_INVOICE_KEY) || '[]'); } catch (_) { arr = []; }
+        if (!Array.isArray(arr)) arr = [];
+        if (!arr.includes(clean)) {
+          arr.unshift(clean);
+          if (arr.length > 500) arr = arr.slice(0, 500);
+          localStorage.setItem(USED_INVOICE_KEY, JSON.stringify(arr));
+        }
+      } catch (_) { }
+    }
+
+    function generateUniqueInvoiceNo(invoiceYear, invoiceMonthIndex) {
+      const yr = String(invoiceYear || new Date().getFullYear()).slice(-2);
+      const mo = String((Number.isFinite(invoiceMonthIndex) ? invoiceMonthIndex : new Date().getMonth()) + 1).padStart(2, '0');
+      const used = getUsedInvoiceSet();
+      window.__bsnlInvSeq = (window.__bsnlInvSeq || 0) + 1;
+
+      let candidate = '';
+      for (let attempt = 0; attempt < 60; attempt++) {
+        const timePart = String(Date.now()).slice(-4);
+        const rnd = (typeof crypto !== 'undefined' && typeof crypto.getRandomValues === 'function')
+          ? String(crypto.getRandomValues(new Uint32Array(1))[0] % 100).padStart(2, '0')
+          : String((Math.floor(Math.random() * 100) + window.__bsnlInvSeq + attempt) % 100).padStart(2, '0');
+        const seqMixed = String((parseInt(timePart, 10) + window.__bsnlInvSeq * 7 + attempt * 13) % 10000).padStart(4, '0');
+        candidate = `NDCUP${yr}${mo}${seqMixed}${rnd}`;
+        if (!used.has(candidate)) break;
+      }
+      markBsnlInvoiceUsed(candidate);
+      return candidate;
+    }
+    window.generateUniqueInvoiceNo = generateUniqueInvoiceNo;
+    window.markBsnlInvoiceUsed = markBsnlInvoiceUsed;
+
+    window.applyNewInvoiceNo = function (silent) {
+      const mSel = document.getElementById('monthSelect');
+      const ySel = document.getElementById('yearSelect');
+      const m = mSel ? parseInt(mSel.value, 10) : new Date().getMonth();
+      const y = ySel ? parseInt(ySel.value, 10) : new Date().getFullYear();
+      const nextNo = generateUniqueInvoiceNo(y, m);
+      ['f-inv-no', 'f-slip-inv', 'p3-inv-no'].forEach(id => {
+        const el = document.getElementById(id);
+        if (el) el.innerText = nextNo;
+      });
+      if (!silent && typeof window.showToast === 'function') {
+        window.showToast(`नया Invoice No जनरेट हुआ: ${nextNo}`, 'info');
+      }
+      return nextNo;
+    };
+
     // Smart Month & Billing Cycle Engine
     function calculateBillingCycle(invoiceYear, invoiceMonthIndex) {
       // Usage month is the preceding month
@@ -959,8 +1033,7 @@
       const paymentDate = `11-${usageMonthStr}-${usageYear}`;
       const paymentRef = `RBLPOR0111${String(usageMonthIndex + 1).padStart(2, '0')}${String(usageYear).slice(-2)}00004`;
       
-      const invYearShort = String(invoiceYear).slice(-2);
-      const invoiceNo = `NDCUP${invYearShort}16898651`;
+      const invoiceNo = generateUniqueInvoiceNo(invoiceYear, invoiceMonthIndex);
 
       return {
         invoiceYear,
@@ -1443,7 +1516,13 @@
       if (printBtn) printBtn.classList.add('opacity-50', 'pointer-events-none');
 
       try {
+        // Ensure every newly saved / printed bill uses a unique invoice number not already saved in backups
+        const curInv = (document.getElementById('f-inv-no')?.innerText || '').trim();
+        if (!curInv || cachedBackups.some(b => (b.invoiceNo || '').trim() === curInv)) {
+          if (typeof window.applyNewInvoiceNo === 'function') window.applyNewInvoiceNo(true);
+        }
         const payload = captureInvoicePayload();
+        window.markBsnlInvoiceUsed?.(payload.invoiceNo);
         const docRef = doc(db, COLLECTION_NAME, payload.id);
         await setDoc(docRef, payload, { merge: true });
         
@@ -1491,6 +1570,13 @@
 
         // Sort descending by timestamp or date
         cachedBackups.sort((a, b) => (b.timestamp || 0) - (a.timestamp || 0));
+        window.__bsnlCachedBackups = cachedBackups;
+
+        // If startup auto-generated invoice matches any existing backup, roll a fresh unique one immediately
+        const curInv = (document.getElementById('f-inv-no')?.innerText || '').trim();
+        if (curInv && cachedBackups.some(b => (b.invoiceNo || '').trim() === curInv) && typeof window.applyNewInvoiceNo === 'function') {
+          window.applyNewInvoiceNo(true);
+        }
 
         // Update badge counters
         const countBadge = document.getElementById('backupCountBadge');

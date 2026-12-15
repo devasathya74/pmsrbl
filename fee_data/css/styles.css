@@ -90,7 +90,7 @@
 }
 
 * { box-sizing: border-box; margin: 0; padding: 0; }
-html { scroll-behavior: smooth; }
+html { scroll-behavior: smooth; max-width: 100%; overflow-x: clip; }
 
 body {
   font-family: var(--font-sans);
@@ -98,6 +98,7 @@ body {
   color: var(--text);
   line-height: 1.5;
   min-height: 100vh;
+  max-width: 100%;
   overflow-x: clip;
   -webkit-font-smoothing: antialiased;
 }
@@ -109,7 +110,7 @@ body {
 .tabular { font-variant-numeric: tabular-nums; }
 
 /* ===== LAYOUT ===== */
-#app-layout { display: flex; min-height: 100vh; }
+#app-layout { display: flex; min-height: 100vh; width: 100%; max-width: 100%; }
 
 .sidebar {
   width: var(--sidebar-width);
@@ -351,13 +352,8 @@ body {
   margin: 0 auto;
 }
 
-.view-section { display: none; }
-.view-section.active { display: block; animation: fadeIn 0.16s ease; }
-
-@keyframes fadeIn {
-  from { opacity: 0; transform: translateY(3px); }
-  to { opacity: 1; transform: translateY(0); }
-}
+.view-section { display: none; min-width: 0; max-width: 100%; }
+.view-section.active { display: block; opacity: 1; }
 
 .page-header {
   display: flex;
@@ -1966,7 +1962,7 @@ body {
   .mobile-nav-item.active { color: var(--primary); }
 }
 
-@media (max-width: 420px) {
+@media (max-width: 350px) {
   .data-table.matrix-table td.col-month { grid-column: span 3; }
   .month-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
@@ -2422,6 +2418,8 @@ body {
 
 .stu-card-text {
   min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
   flex: 1;
 }
 
@@ -2703,16 +2701,35 @@ body {
 }
 
 @media (max-width: 768px) {
-  .desk-header-clean { flex-direction: row !important; align-items: center !important; }
-  .kpi-summary-shell { padding: 0.65rem 0.75rem; margin-bottom: 0.75rem; }
-  .fintech-kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.5rem; margin-top: 0.6rem; }
-  .fintech-kpi-grid .kpi-card { padding: 0.65rem 0.7rem; }
-  .fintech-kpi-grid .kpi-value { font-size: 1.05rem; }
-  .desk-toolbar { flex-direction: row; align-items: center; justify-content: space-between; gap: 0.5rem; }
+  .content-area { padding: 0.6rem 0.65rem 1.5rem; min-width: 0; max-width: 100%; }
+  #desk-panel-students, .kpi-summary-shell, .fintech-filter-bar, .table-container, .card {
+    min-width: 0;
+    max-width: 100%;
+  }
+  .desk-header-clean { flex-direction: row !important; align-items: center !important; margin-bottom: 0.4rem !important; gap: 0.45rem; }
+  .desk-header-clean .page-subtitle { display: none; }
+  .desk-header-clean .page-title { font-size: 1.12rem; }
+  .kpi-summary-shell { padding: 0.45rem 0.6rem; margin-bottom: 0.45rem; }
+  .fintech-kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.38rem; margin-top: 0.38rem; margin-bottom: 0.28rem; }
+  .fintech-kpi-grid .kpi-card { padding: 0.46rem 0.56rem; border-radius: 11px; }
+  .fintech-kpi-grid .kpi-icon { width: 24px; height: 24px; font-size: 0.72rem; border-radius: 6px; }
+  .fintech-kpi-grid .kpi-label { font-size: 0.62rem; margin-bottom: 0.04rem; }
+  .fintech-kpi-grid .kpi-value { font-size: 0.94rem; }
+  .fintech-kpi-grid .kpi-sub { font-size: 0.6rem; margin-top: 0.1rem; }
+  .kpi-meta-strip { font-size: 0.68rem; padding-top: 0.22rem; }
+  .desk-toolbar { flex-direction: row; align-items: center; justify-content: space-between; gap: 0.4rem; margin-bottom: 0.42rem; }
   .desk-toolbar .pill-switch { width: auto; display: inline-flex; }
-  .fintech-filter-bar { padding: 0.7rem; }
+  .fintech-filter-bar { padding: 0.5rem 0.6rem; margin-bottom: 0.5rem; }
+  .filter-top-row { gap: 0.35rem; }
+  .filter-top-row .form-control { min-height: 36px; padding: 0.35rem 0.6rem; font-size: 15px; }
+  .filter-top-row .filter-search input { padding-left: 2.1rem; }
   .filter-class-select { width: 100%; }
   .filter-chips-bar {
+    width: 100%;
+    max-width: 100%;
+    min-width: 0;
+    margin-top: 0.45rem;
+    gap: 0.4rem;
     flex-wrap: nowrap;
     overflow-x: auto;
     -webkit-overflow-scrolling: touch;
@@ -2722,20 +2739,31 @@ body {
   .filter-chips-bar::-webkit-scrollbar { display: none; }
   .filter-chips-bar > * { flex-shrink: 0; }
   #fee-type-filter-toggle { width: auto !important; display: inline-flex !important; }
-  .student-cards-grid { grid-template-columns: 1fr; gap: 0.65rem; }
+  .student-cards-grid { grid-template-columns: minmax(0, 1fr); gap: 0.55rem; min-width: 0; max-width: 100%; }
+  .stu-card { width: 100%; min-width: 0; max-width: 100%; padding: 0.72rem 0.8rem; gap: 0.5rem; }
+  .stu-card-top, .stu-card-identity, .stu-card-strip-wrap, .stu-card-dots, .stu-card-footer {
+    min-width: 0;
+    max-width: 100%;
+  }
+  .prev-receipts-strip, .prev-receipts-chips, .collect-sheet-body, .collect-subcard {
+    min-width: 0;
+    max-width: 100%;
+  }
   .collect-paybar {
-    padding: 0.65rem 0.85rem calc(0.65rem + env(safe-area-inset-bottom));
+    padding: 0.55rem 0.75rem calc(0.55rem + env(safe-area-inset-bottom));
+    gap: 0.42rem;
   }
   .paybar-inputs-row {
     grid-template-columns: 1.3fr 1fr 0.9fr;
     gap: 0.45rem;
   }
   .collect-paybar .form-control {
-    min-height: 38px;
-    padding: 0.4rem 0.55rem;
+    min-height: 36px;
+    padding: 0.35rem 0.5rem;
     font-size: 15px;
   }
   .collect-paybar .amount-input { font-size: 16px; }
+  .paybar-submit-btn { min-height: 40px; }
 }
 
 /* ===== NEO-FINTECH THEME REFRESH (V2) ===== */

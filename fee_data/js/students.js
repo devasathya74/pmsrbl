@@ -337,6 +337,12 @@ const StudentsModule = {
       : 'All clear';
 
     const statusCardCls = dues === 0 ? 'status-clear' : (m.isPartial ? 'status-partial' : 'status-due');
+    const rcpts = typeof App !== 'undefined' && typeof App._getStudentReceiptGroups === 'function'
+      ? App._getStudentReceiptGroups(s.id, Store.getPayments())
+      : [];
+    const rcptChip = rcpts.length > 0
+      ? `<span class="stu-tag rcpt" title="Last Receipt #${this._esc(rcpts[0].receiptNo)}">Rcpt #${this._esc(rcpts[0].receiptNo)} · ₹${rcpts[0].amount.toLocaleString('en-IN')}</span>`
+      : '';
 
     return `
       <article class="stu-card ${statusCardCls} ${isChecked ? 'selected' : ''}" onclick="App.openCollectFeeModal('${s.id}')">
@@ -349,7 +355,7 @@ const StudentsModule = {
             <div class="stu-card-text">
               <strong class="stu-card-name">${this._esc(s.name)}</strong>
               <span class="stu-card-sub">${this._esc(normClass)} · ${this._esc(s.fatherName || '—')}${s.admissionNo ? ` · #${this._esc(s.admissionNo)}` : ''}</span>
-              ${(concLabel || transBadge) ? `<div class="stu-card-tags">${transBadge}${concLabel}</div>` : ''}
+              ${(concLabel || transBadge || rcptChip) ? `<div class="stu-card-tags">${rcptChip}${transBadge}${concLabel}</div>` : ''}
             </div>
           </div>
           <div class="stu-card-balance">

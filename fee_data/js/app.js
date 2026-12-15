@@ -555,6 +555,41 @@ const App = {
     this.selectStudentForCollection(this.selectedCollectionStudent.id, false);
   },
 
+  _formatMonthReceipts(paymentsList) {
+    if (!Array.isArray(paymentsList) || paymentsList.length === 0) return '';
+    const unique = [...new Set(
+      paymentsList
+        .map(p => String(p.receiptNo || '').trim())
+        .filter(Boolean)
+    )];
+    if (unique.length === 0) return '';
+    return unique.map(r => `#${StudentsModule._esc(r)}`).join(', ');
+  },
+
+  _getStudentReceiptGroups(studentId, allPayments) {
+    const list = (allPayments || Store.getPayments())
+      .filter(p => p && p.studentId === studentId && FeeEngine.isCoreFeePayment(p));
+    const map = new Map();
+    list.forEach(p => {
+      const rcpt = String(p.receiptNo || '').trim();
+      const key = rcpt || p.id;
+      if (!map.has(key)) {
+        const dt = p.createdAt ? new Date(p.createdAt) : null;
+        map.set(key, {
+          receiptNo: rcpt || 'N/A',
+          rawRcpt: rcpt,
+          fallbackId: p.id,
+          amount: 0,
+          ts: dt && !isNaN(dt.getTime()) ? dt.getTime() : 0,
+          dateLabel: dt && !isNaN(dt.getTime()) ? dt.toLocaleDateString('en-IN', { day: '2-digit', month: 'short' }) : ''
+        });
+      }
+      const g = map.get(key);
+      g.amount += Number(p.amount || 0);
+    });
+    return Array.from(map.values()).sort((a, b) => b.ts - a.ts);
+  },
+
   selectStudentForCollection(studentId, resetSelection = true) {
     const student = Store.getStudentById(studentId);
     if (!student) return;
@@ -582,8 +617,23 @@ const App = {
     const feeSummary = FeeEngine.calculateStudentFee(student, payments, overrides, [], 12);
     this._activeFeeSummary = feeSummary;
 
-    // 1. Compact Student Banner
+    // 1. Compact Student Banner + Previous Receipts Strip
     const concLabel = CONFIG.primaryConcessions[student.concessionType]?.label || 'None';
+    const prevReceipts = this._getStudentReceiptGroups(student.id, payments);
+    const prevReceiptsHtml = prevReceipts.length > 0
+      ? `
+        <div class="prev-receipts-strip">
+          <span class="prev-receipts-label">Prev Receipts:</span>
+          <div class="prev-receipts-chips">
+            ${prevReceipts.slice(0, 6).map(g => `
+              <button type="button" class="prev-rcpt-chip" data-sid="${StudentsModule._esc(student.id)}" data-rcpt="${StudentsModule._esc(g.rawRcpt)}" data-pid="${StudentsModule._esc(g.fallbackId)}" onclick="ReceiptModule.openReceiptByGroup(this.dataset.sid, this.dataset.rcpt, this.dataset.pid)" title="Tap to view receipt #${StudentsModule._esc(g.receiptNo)}">
+                <strong>#${StudentsModule._esc(g.receiptNo)}</strong> · ₹${g.amount.toLocaleString('en-IN')}${g.dateLabel ? ` · ${g.dateLabel}` : ''}
+              </button>
+            `).join('')}
+          </div>
+        </div>
+      `
+      : '';
     const cardEl = document.getElementById('collection-student-card');
     if (cardEl) {
       cardEl.innerHTML = `
@@ -618,6 +668,7 @@ const App = {
             </strong>
           </div>
         </div>
+        ${prevReceiptsHtml}
       `;
     }
 
@@ -630,6 +681,7 @@ const App = {
         const clickAttr = (!m.isExempt && m.status !== 'Paid' && m.status !== 'Waived')
           ? `onclick="App.toggleTuitionMonth('${m.monthKey}', ${m.balance})"`
           : '';
+        const rcptText = !m.isExempt ? this._formatMonthReceipts(m.payments) : '';
 
         return `
           <div class="month-card ${stateCls}" ${clickAttr}>
@@ -645,6 +697,7 @@ const App = {
             <div class="month-card-status ${m.status === 'Paid' ? 'text-success' : (m.isExempt ? '' : 'text-warning')}">
               ${m.isExempt ? 'Nil' : (m.status === 'Paid' ? 'Paid ✓' : (m.status === 'Partially Paid' ? `Due (Paid ₹${m.paid})` : m.status))}
             </div>
+            ${rcptText ? `<div class="month-rcpt-tag" title="Receipt No: ${rcptText}">Rcpt ${rcptText}</div>` : ''}
           </div>
         `;
       }).join('');
@@ -686,6 +739,7 @@ const App = {
                 : '';
 
               const statusLabel = tm.status === 'Nil' ? (tm.isJuneVacation ? 'Nil (Jun)' : 'Nil') : (tm.status === 'Not Applicable' ? 'N/A' : (tm.status === 'Paid' ? 'Paid ✓' : tm.status));
+              const trRcpt = !isNA ? this._formatMonthReceipts(tm.payments) : '';
               return `
                 <div class="month-card ${stateCls}" ${clickAttr}>
                   <div class="month-card-top">
@@ -696,6 +750,7 @@ const App = {
                   </div>
                   <div class="month-card-amount">${tm.status === 'Nil' ? '₹0' : (isNA ? '—' : `₹${tm.status === 'Paid' ? tm.paid : tm.balance}`)}</div>
                   <div class="month-card-status ${tm.status === 'Paid' ? 'text-success' : ''}">${statusLabel}</div>
+                  ${trRcpt ? `<div class="month-rcpt-tag" title="Receipt No: ${trRcpt}">Rcpt ${trRcpt}</div>` : ''}
                 </div>
               `;
             }).join('')}
@@ -715,7 +770,8 @@ const App = {
           isWaived: feeSummary.admissionFee.isWaived,
           sub: feeSummary.admissionFee.isWaived ? feeSummary.admissionFee.waiverReason : 'One-Time Admission',
           balance: feeSummary.admissionFee.balance,
-          paid: feeSummary.admissionFee.paid
+          paid: feeSummary.admissionFee.paid,
+          rcptText: this._formatMonthReceipts(feeSummary.admissionFee.payments)
         }
       ];
 
@@ -741,6 +797,7 @@ const App = {
             <div style="font-size:0.74rem;color:var(--text-muted);margin-top:2px;">
               ${item.isWaived ? 'Waived' : (isPaid ? 'Paid ✓' : item.sub)}
             </div>
+            ${item.rcptText ? `<div class="month-rcpt-tag" title="Receipt No: ${item.rcptText}">Rcpt ${item.rcptText}</div>` : ''}
           </div>
         `;
       }).join('');

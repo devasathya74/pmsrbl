@@ -378,7 +378,8 @@ body {
   display: none;
 }
 
-.nav-tabs button {
+.nav-tabs button,
+.nav-tabs a.nav-tab-link {
   background: transparent;
   border: none;
   border-bottom: 2.5px solid transparent;
@@ -393,9 +394,16 @@ body {
   display: inline-flex;
   align-items: center;
   gap: 7px;
+  text-decoration: none;
 }
 
-.nav-tabs button:hover {
+.nav-tabs a.nav-tab-link {
+  color: var(--blue);
+  font-weight: 700;
+}
+
+.nav-tabs button:hover,
+.nav-tabs a.nav-tab-link:hover {
   color: var(--navy);
   background: rgba(15, 35, 66, 0.04);
 }
@@ -2323,7 +2331,8 @@ body:has(#loginScreen[style*="flex"]) .pms-floating-search-btn {
     scroll-snap-type: x proximity;
   }
 
-  .nav-tabs button {
+  .nav-tabs button,
+  .nav-tabs a.nav-tab-link {
     border-bottom: none;
     border: 1px solid var(--border);
     border-radius: 999px;
@@ -2333,6 +2342,12 @@ body:has(#loginScreen[style*="flex"]) .pms-floating-search-btn {
     color: var(--text-secondary);
     min-height: 36px;
     scroll-snap-align: start;
+  }
+
+  .nav-tabs a.nav-tab-link {
+    background: rgba(37, 99, 235, 0.1);
+    border-color: rgba(37, 99, 235, 0.28);
+    color: var(--blue);
   }
 
   .nav-tabs button.active {

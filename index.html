@@ -134,6 +134,9 @@
             <i class="fa-solid fa-trash-can"></i> Recycle Bin
             <span class="nav-count-badge" id="trashCountNav">0</span>
           </button>
+          <a href="https://fee-data.vercel.app" id="tab-fee-data" class="nav-tab-link">
+            <i class="fa-solid fa-vault"></i> Fee Portal (fee_data)
+          </a>
         </nav>
       </div>
     </div>
@@ -192,7 +195,7 @@
             <button type="button" class="btn btn-sm btn-outline" onclick="showPanel('gate-pass')">
               <i class="fa-solid fa-id-badge"></i> Gate Pass
             </button>
-            <a href="fee_data/index.html" class="btn btn-sm btn-navy">
+            <a href="https://fee-data.vercel.app" class="btn btn-sm btn-navy">
               <i class="fa-solid fa-vault"></i> Fee Portal 26–27
             </a>
             <button type="button" class="btn btn-sm btn-gold" onclick="togglePortalsDrawer()">
@@ -271,7 +274,7 @@
             <div class="pms-hub-controls">
               <input type="text" id="hubPortalFilter" class="hub-filter-input"
                 placeholder="Search portal inside hub..." oninput="filterHubPortals(this.value)" />
-              <a href="fee_data/index.html" class="btn btn-sm btn-primary">
+              <a href="https://fee-data.vercel.app" class="btn btn-sm btn-primary">
                 <i class="fa-solid fa-arrow-up-right-from-square"></i> Fee Portal (2026–27)
               </a>
               <button type="button" onclick="window.openPmsSearch()" class="btn btn-sm btn-outline">
@@ -875,11 +878,11 @@
           accent: 'suite-blue',
           icon: 'fa-solid fa-vault',
           items: [
-            { title: 'Fee Management Portal (मुख्य 2026-27)', url: 'fee_data/index.html', icon: 'fa-solid fa-credit-card', highlight: true },
+            { title: 'Fee Management Portal (मुख्य 2026-27)', url: 'https://fee-data.vercel.app', icon: 'fa-solid fa-credit-card', highlight: true },
             { title: 'मासिक छात्र शुल्क पंजिका (A4 Printable)', url: 'pms_fee_register.html', icon: 'fa-solid fa-book-open' },
-            { title: 'फीस रसीद / ट्रांसपोर्ट बिल्टी व्यूअर', url: 'fee_data/reciept.html', icon: 'fa-solid fa-receipt', external: true },
-            { title: 'Form S02 (UDISE+ Studio)', url: 'fee_data/form_s02.html', icon: 'fa-solid fa-table', external: true },
-            { title: 'VC Review Document (समीक्षा विवरण)', url: 'fee_data/docs/index.html', icon: 'fa-solid fa-file-invoice', external: true },
+            { title: 'फीस रसीद / ट्रांसपोर्ट बिल्टी व्यूअर', url: 'https://fee-data.vercel.app/reciept.html', icon: 'fa-solid fa-receipt', external: true },
+            { title: 'Form S02 (UDISE+ Studio)', url: 'https://fee-data.vercel.app/form_s02.html', icon: 'fa-solid fa-table', external: true },
+            { title: 'VC Review Document (समीक्षा विवरण)', url: 'https://fee-data.vercel.app/docs/index.html', icon: 'fa-solid fa-file-invoice', external: true },
             { title: 'फीस जमा ज्ञापन (28 सितम्बर 2026)', url: 'pms_fee_deposit_letter_28sep2026.html', icon: 'fa-solid fa-file-lines' },
             { title: 'फीस जमा नोटिस (कार्यालय)', url: 'pms_fee_jma_notice.html', icon: 'fa-solid fa-bell' },
             { title: 'प्रवेश एवं शुल्क छूट आदेश (July)', url: 'admission_fee_july.html', icon: 'fa-solid fa-scroll' }

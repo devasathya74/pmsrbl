@@ -242,7 +242,7 @@
       title: "फीस प्रबंधन पोर्टल 2026-27 (Fee Management System - fee_data)",
       category: "फीस व वित्तीय पोर्टल",
       desc: "सत्र 2026-27 हेतु उन्नत फीस पोर्टल, बकाया सूची, ट्रांसपोर्ट एवं एनालिटिक्स",
-      url: "fee_data/index.html",
+      url: "https://fee-data.vercel.app",
       icon: "fa-solid fa-file-invoice",
       badge: "नया सत्र 2026-27",
       keywords: "fee data 2026 2027 fee management fees collection defaulters transport receipts fee_data"
@@ -252,7 +252,7 @@
       title: "Form S02 - UDISE+ छात्र डेटा प्रविष्टि (fee_data)",
       category: "फीस व वित्तीय पोर्टल",
       desc: "यू-डायस प्लस छात्र सूचना एवं प्रोफाईल सत्यापन फॉर्म",
-      url: "fee_data/form_s02.html",
+      url: "https://fee-data.vercel.app/form_s02.html",
       icon: "fa-solid fa-address-card",
       badge: "UDISE+ Studio",
       keywords: "form s02 udise student data entry fee_data"
@@ -262,7 +262,7 @@
       title: "डिजिटल फीस रसीद जनरेटर एवं व्यूअर (fee_data)",
       category: "फीस व वित्तीय पोर्टल",
       desc: "आधिकारिक कम्प्यूटरीकृत फीस रसीद व प्रिंट लेआउट",
-      url: "fee_data/reciept.html",
+      url: "https://fee-data.vercel.app/reciept.html",
       icon: "fa-solid fa-receipt",
       badge: "रसीद प्रणाली",
       keywords: "fee receipt print receipt format bill voucher fee_data"

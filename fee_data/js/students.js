@@ -6,6 +6,7 @@ const StudentsModule = {
   classFilter: 'all',
   feeTypeFilter: 'all',
   statusFilter: 'all',
+  viewMode: 'cards',
   selectedIds: new Set(),
   lazyState: {
     filtered: [],
@@ -41,8 +42,18 @@ const StudentsModule = {
     });
   },
 
+  setViewMode(mode) {
+    this.viewMode = mode === 'matrix' ? 'matrix' : 'cards';
+    document.querySelectorAll('#desk-view-mode-toggle .pill-switch-btn').forEach(btn => {
+      btn.classList.toggle('active', btn.dataset.viewmode === this.viewMode);
+    });
+    this.renderView();
+  },
+
   setClassFilter(cls) {
-    this.classFilter = cls;
+    this.classFilter = cls || 'all';
+    const sel = document.getElementById('student-class-select');
+    if (sel && sel.value !== this.classFilter) sel.value = this.classFilter;
     this.renderView();
   },
 
@@ -92,15 +103,24 @@ const StudentsModule = {
   },
 
   _renderClassFilterPills(scopedStudents) {
-    const container = document.getElementById('class-filter-pills');
-    if (!container) return;
-
     const counts = {};
     CONFIG.classes.forEach(c => { counts[c.name] = 0; });
     scopedStudents.forEach(s => {
       const cls = FirebaseService.normalizeClassName(s.className);
       counts[cls] = (counts[cls] || 0) + 1;
     });
+
+    const selectEl = document.getElementById('student-class-select');
+    if (selectEl) {
+      const opts = [
+        `<option value="all" ${this.classFilter === 'all' ? 'selected' : ''}>All Classes (${scopedStudents.length})</option>`,
+        ...CONFIG.classes.map(c => `<option value="${this._esc(c.name)}" ${this.classFilter === c.name ? 'selected' : ''}>${this._esc(c.name)} (${counts[c.name] || 0})</option>`)
+      ];
+      selectEl.innerHTML = opts.join('');
+    }
+
+    const container = document.getElementById('class-filter-pills');
+    if (!container) return;
 
     const pills = [
       `<button type="button" class="filter-pill ${this.classFilter === 'all' ? 'active' : ''}" onclick="StudentsModule.setClassFilter('all')">All <span>${scopedStudents.length}</span></button>`,
@@ -114,8 +134,14 @@ const StudentsModule = {
   },
 
   renderView() {
+    const cardsEl = document.getElementById('students-cards-container');
+    const matrixWrap = document.getElementById('students-matrix-card');
     const tbody = document.getElementById('students-table-tbody');
-    if (!tbody) return;
+    if (!tbody && !cardsEl) return;
+
+    const isMatrix = this.viewMode === 'matrix';
+    if (cardsEl) cardsEl.style.display = isMatrix ? 'none' : 'grid';
+    if (matrixWrap) matrixWrap.style.display = isMatrix ? 'block' : 'none';
 
     const query = (document.getElementById('student-search-input')?.value || '').toLowerCase().trim();
     const allStudents = Store.getStudents();
@@ -172,7 +198,8 @@ const StudentsModule = {
     this._metricsMap = metricsMap;
     this.lazyState.filtered = filtered;
     this.lazyState.renderedCount = 0;
-    tbody.innerHTML = '';
+    if (cardsEl) cardsEl.innerHTML = '';
+    if (tbody) tbody.innerHTML = '';
 
     const countBadge = document.getElementById('student-filter-count');
     if (countBadge) {
@@ -184,7 +211,11 @@ const StudentsModule = {
     this.updateBulkBar();
 
     if (filtered.length === 0) {
-      tbody.innerHTML = `<tr><td colspan="16"><div class="empty-state"><h3>No students found</h3><p>Try clearing search or changing class/status filters.</p></div></td></tr>`;
+      if (this.viewMode === 'matrix' && tbody) {
+        tbody.innerHTML = `<tr><td colspan="16"><div class="empty-state"><h3>No students found</h3><p>Try clearing search or changing class/status filters.</p></div></td></tr>`;
+      } else if (cardsEl) {
+        cardsEl.innerHTML = `<div class="card empty-state" style="grid-column:1 / -1;"><h3>No students found</h3><p>Try clearing search or changing class/status filters.</p></div>`;
+      }
       const ind = document.getElementById('students-lazy-indicator');
       if (ind) ind.innerHTML = '';
       return;
@@ -211,53 +242,157 @@ const StudentsModule = {
 
     if (ft === 'tuition') {
       if (!tm || tm.status === 'Nil' || tm.isExempt) {
-        return `<td style="text-align:center;"><span class="m-pill nil" title="${mObj.name}: Nil">NIL</span></td>`;
+        return `<td class="col-month" data-month="${mObj.key}" style="text-align:center;"><span class="m-pill nil" title="${mObj.name}: Nil">NIL</span></td>`;
       }
       if (tm.status === 'Paid' || tm.status === 'Waived') {
         const rc = tm.payments?.[0]?.receiptNo ? ` · ${tm.payments[0].receiptNo}` : '';
-        return `<td style="text-align:center;"><span class="m-pill paid" title="${mObj.name}: Paid ₹${tm.paid}${rc}">Paid</span></td>`;
+        return `<td class="col-month" data-month="${mObj.key}" style="text-align:center;"><span class="m-pill paid" title="${mObj.name}: Paid ₹${tm.paid}${rc}">Paid</span></td>`;
       }
       const cls = tm.status === 'Partially Paid' ? 'part' : 'due';
       const lbl = tm.status === 'Partially Paid' ? 'Part' : 'Due';
-      return `<td style="text-align:center;"><button type="button" class="m-pill ${cls}" title="Click to collect ${mObj.name} Tuition (₹${tm.balance})" onclick="App.openCollectFeeModal('${student.id}', '${mObj.key}', 'tuition')">${lbl}</button></td>`;
+      return `<td class="col-month" data-month="${mObj.key}" style="text-align:center;"><button type="button" class="m-pill ${cls}" title="Click to collect ${mObj.name} Tuition (₹${tm.balance})" onclick="App.openCollectFeeModal('${student.id}', '${mObj.key}', 'tuition')">${lbl}</button></td>`;
     }
 
     if (ft === 'transport') {
       if (!fullSum.transport.isAvailed || !tr || tr.status === 'Nil' || tr.status === 'Not Applicable') {
-        return `<td style="text-align:center;"><span class="m-pill nil" title="${mObj.name}: Nil">NIL</span></td>`;
+        return `<td class="col-month" data-month="${mObj.key}" style="text-align:center;"><span class="m-pill nil" title="${mObj.name}: Nil">NIL</span></td>`;
       }
       if (tr.status === 'Paid' || tr.status === 'Waived') {
         const rc = tr.payments?.[0]?.receiptNo ? ` · ${tr.payments[0].receiptNo}` : '';
-        return `<td style="text-align:center;"><span class="m-pill paid" title="${mObj.name} Transport: Paid ₹${tr.paid}${rc}">Paid</span></td>`;
+        return `<td class="col-month" data-month="${mObj.key}" style="text-align:center;"><span class="m-pill paid" title="${mObj.name} Transport: Paid ₹${tr.paid}${rc}">Paid</span></td>`;
       }
       const cls = tr.status === 'Partially Paid' ? 'part' : 'due';
       const lbl = tr.status === 'Partially Paid' ? 'Part' : 'Due';
-      return `<td style="text-align:center;"><button type="button" class="m-pill ${cls}" title="Click to collect ${mObj.name} Transport (₹${tr.balance})" onclick="App.openCollectFeeModal('${student.id}', '${mObj.key}', 'transport')">${lbl}</button></td>`;
+      return `<td class="col-month" data-month="${mObj.key}" style="text-align:center;"><button type="button" class="m-pill ${cls}" title="Click to collect ${mObj.name} Transport (₹${tr.balance})" onclick="App.openCollectFeeModal('${student.id}', '${mObj.key}', 'transport')">${lbl}</button></td>`;
     }
 
     // Combined ('all')
     const tNil = !tm || tm.status === 'Nil' || tm.isExempt;
     const trNil = !fullSum.transport.isAvailed || !tr || tr.status === 'Nil' || tr.status === 'Not Applicable';
     if (tNil && trNil) {
-      return `<td style="text-align:center;"><span class="m-pill nil" title="${mObj.name}: Nil">NIL</span></td>`;
+      return `<td class="col-month" data-month="${mObj.key}" style="text-align:center;"><span class="m-pill nil" title="${mObj.name}: Nil">NIL</span></td>`;
     }
     const tPaid = tNil || tm.status === 'Paid' || tm.status === 'Waived';
     const trPaid = trNil || tr.status === 'Paid' || tr.status === 'Waived';
     if (tPaid && trPaid) {
       const paidAmt = (tNil ? 0 : tm.paid) + (trNil ? 0 : tr.paid);
       const rc = tm?.payments?.[0]?.receiptNo || tr?.payments?.[0]?.receiptNo || '';
-      return `<td style="text-align:center;"><span class="m-pill paid" title="${mObj.name}: Paid ₹${paidAmt}${rc ? ` · ${rc}` : ''}">Paid</span></td>`;
+      return `<td class="col-month" data-month="${mObj.key}" style="text-align:center;"><span class="m-pill paid" title="${mObj.name}: Paid ₹${paidAmt}${rc ? ` · ${rc}` : ''}">Paid</span></td>`;
     }
     const bal = (tNil ? 0 : tm.balance) + (trNil ? 0 : tr.balance);
     const anyPaid = (!tNil && tm.paid > 0) || (!trNil && tr.paid > 0);
     const cls = anyPaid ? 'part' : 'due';
     const lbl = anyPaid ? 'Part' : 'Due';
-    return `<td style="text-align:center;"><button type="button" class="m-pill ${cls}" title="Click to collect ${mObj.name} (₹${bal})" onclick="App.openCollectFeeModal('${student.id}', '${mObj.key}', 'all')">${lbl}</button></td>`;
+    return `<td class="col-month" data-month="${mObj.key}" style="text-align:center;"><button type="button" class="m-pill ${cls}" title="Click to collect ${mObj.name} (₹${bal})" onclick="App.openCollectFeeModal('${student.id}', '${mObj.key}', 'all')">${lbl}</button></td>`;
+  },
+
+  _getMonthSegmentStatus(mObj, fullSum) {
+    const tm = fullSum.monthlyLedger.find(x => x.monthKey === mObj.key);
+    const tr = fullSum.transport.ledger.find(x => x.monthKey === mObj.key);
+    const ft = this.feeTypeFilter;
+
+    if (ft === 'tuition') {
+      if (!tm || tm.status === 'Nil' || tm.isExempt) return { cls: 'nil', label: 'Nil' };
+      if (tm.status === 'Paid' || tm.status === 'Waived') return { cls: 'paid', label: 'Paid' };
+      return { cls: tm.status === 'Partially Paid' ? 'part' : 'due', label: `₹${tm.balance} Due` };
+    }
+    if (ft === 'transport') {
+      if (!fullSum.transport.isAvailed || !tr || tr.status === 'Nil' || tr.status === 'Not Applicable') return { cls: 'nil', label: 'Nil' };
+      if (tr.status === 'Paid' || tr.status === 'Waived') return { cls: 'paid', label: 'Paid' };
+      return { cls: tr.status === 'Partially Paid' ? 'part' : 'due', label: `₹${tr.balance} Due` };
+    }
+    const tNil = !tm || tm.status === 'Nil' || tm.isExempt;
+    const trNil = !fullSum.transport.isAvailed || !tr || tr.status === 'Nil' || tr.status === 'Not Applicable';
+    if (tNil && trNil) return { cls: 'nil', label: 'Nil' };
+    const tPaid = tNil || tm.status === 'Paid' || tm.status === 'Waived';
+    const trPaid = trNil || tr.status === 'Paid' || tr.status === 'Waived';
+    if (tPaid && trPaid) return { cls: 'paid', label: 'Paid' };
+    const bal = (tNil ? 0 : tm.balance) + (trNil ? 0 : tr.balance);
+    const anyPaid = (!tNil && tm.paid > 0) || (!trNil && tr.paid > 0);
+    return { cls: anyPaid ? 'part' : 'due', label: `₹${bal} Due` };
+  },
+
+  _renderStudentCard(s, m, curIdx) {
+    const dues = m.pending;
+    const normClass = FirebaseService.normalizeClassName(s.className);
+    const isChecked = this.selectedIds.has(s.id);
+    const initials = (s.name || 'ST').trim().split(/\s+/).slice(0, 2).map(w => w[0] || '').join('').toUpperCase() || 'ST';
+    const concLabel = s.concessionType && s.concessionType !== 'NONE'
+      ? `<span class="stu-tag">${this._esc(CONFIG.primaryConcessions[s.concessionType]?.label || s.concessionType)}</span>`
+      : '';
+    const transBadge = s.transportRequired
+      ? `<span class="stu-tag bus">Bus ₹${m.fullSum.transport.monthlyRate || s.transportMonthlyFee || 0}</span>`
+      : '';
+
+    let dueMonthsCount = 0;
+    const dotsHtml = CONFIG.months.map(mo => {
+      const seg = this._getMonthSegmentStatus(mo, m.fullSum);
+      if (mo.index <= curIdx && (seg.cls === 'due' || seg.cls === 'part')) dueMonthsCount++;
+      const isCur = mo.index === curIdx;
+      return `<span class="stu-dot ${seg.cls}${isCur ? ' current' : ''}" title="${mo.name}: ${seg.label}"></span>`;
+    }).join('');
+
+    const subDueText = dues > 0
+      ? (dueMonthsCount > 0 ? `${dueMonthsCount} mo due` : 'Due')
+      : 'All clear';
+
+    const statusCardCls = dues === 0 ? 'status-clear' : (m.isPartial ? 'status-partial' : 'status-due');
+
+    return `
+      <article class="stu-card ${statusCardCls} ${isChecked ? 'selected' : ''}" onclick="App.openCollectFeeModal('${s.id}')">
+        <div class="stu-card-top">
+          <div class="stu-card-identity">
+            <label class="stu-cb-wrap" onclick="event.stopPropagation()">
+              <input type="checkbox" ${isChecked ? 'checked' : ''} onchange="StudentsModule.handleSelectChange('${s.id}', this.checked)">
+            </label>
+            <div class="avatar">${this._esc(initials)}</div>
+            <div class="stu-card-text">
+              <strong class="stu-card-name">${this._esc(s.name)}</strong>
+              <span class="stu-card-sub">${this._esc(normClass)} · ${this._esc(s.fatherName || '—')}${s.admissionNo ? ` · #${this._esc(s.admissionNo)}` : ''}</span>
+              ${(concLabel || transBadge) ? `<div class="stu-card-tags">${transBadge}${concLabel}</div>` : ''}
+            </div>
+          </div>
+          <div class="stu-card-balance">
+            <strong class="tabular ${dues > 0 ? 'text-danger' : 'text-success'}">${dues > 0 ? `₹${dues.toLocaleString('en-IN')}` : 'Clear ✓'}</strong>
+            <span class="${dues > 0 ? 'text-muted' : 'text-success'}">${subDueText}</span>
+          </div>
+        </div>
+
+        <div class="stu-card-strip-wrap">
+          <div class="stu-card-dots" aria-label="April to March fee progress">${dotsHtml}</div>
+          <div class="stu-card-strip-labels"><span>Apr</span><span>Sep</span><span>Mar</span></div>
+        </div>
+
+        <div class="stu-card-footer" onclick="event.stopPropagation()">
+          <button type="button" class="btn btn-xs btn-secondary" onclick="StudentsModule.openDrawer('${s.id}')">Ledger</button>
+          <div style="display:flex;gap:0.35rem;align-items:center;margin-left:auto;">
+            <div class="action-menu-wrap">
+              <button type="button" class="btn btn-xs btn-secondary" onclick="StudentsModule.toggleActionMenu(event, '${s.id}')" aria-label="More options">⋮</button>
+              <div class="action-menu" id="stu-menu-${s.id}">
+                <button type="button" onclick="StudentsModule.openDrawer('${s.id}')">View Ledger</button>
+                <button type="button" onclick="StudentsModule.openEditModal('${s.id}')">Edit Profile</button>
+                <button type="button" onclick="StudentsModule.openDiscountModal('${s.id}')">Discounts &amp; Waivers</button>
+                <button type="button" onclick="StudentsModule.openTransportEditModal('${s.id}')">Transport Setup</button>
+                ${dues > 0 ? `<button type="button" onclick="WhatsAppModule.openReminderPreview('${s.id}')" class="text-success">WhatsApp Reminder</button>` : ''}
+                <hr>
+                <button type="button" class="danger" onclick="StudentsModule.moveToRecycleBin('${s.id}')">Move to Trash</button>
+              </div>
+            </div>
+            <button type="button" class="btn btn-xs ${dues > 0 ? 'btn-primary' : 'btn-secondary'}" onclick="App.openCollectFeeModal('${s.id}')">
+              ${dues > 0 ? '₹ Collect' : 'Receipt / Pay'}
+            </button>
+          </div>
+        </div>
+      </article>
+    `;
   },
 
   loadNextBatch() {
+    const cardsEl = document.getElementById('students-cards-container');
     const tbody = document.getElementById('students-table-tbody');
-    if (!tbody) return;
+    const isMatrix = this.viewMode === 'matrix';
+    if (isMatrix && !tbody) return;
+    if (!isMatrix && !cardsEl && !tbody) return;
 
     const { filtered, renderedCount, pageSize } = this.lazyState;
     const ind = document.getElementById('students-lazy-indicator');
@@ -270,59 +405,67 @@ const StudentsModule = {
     const chunk = filtered.slice(renderedCount, renderedCount + pageSize);
     const curIdx = FeeEngine.getCurrentSessionMonthIndex();
 
-    const html = chunk.map(s => {
-      const m = this._metricsMap?.get(s.id) || this._getStudentFeeMetrics(s, Store.getPayments(), Store.getClassOverrides(), curIdx);
-      const dues = m.pending;
-      const normClass = FirebaseService.normalizeClassName(s.className);
-      const isChecked = this.selectedIds.has(s.id);
-      const initials = (s.name || 'ST').trim().split(/\s+/).slice(0, 2).map(w => w[0] || '').join('').toUpperCase() || 'ST';
-      const concLabel = s.concessionType && s.concessionType !== 'NONE'
-        ? `<span class="badge badge-primary" style="font-size:0.65rem;padding:1px 5px;">${this._esc(CONFIG.primaryConcessions[s.concessionType]?.label || s.concessionType)}</span>`
-        : '';
-      const transBadge = s.transportRequired ? `<span class="badge badge-warning" style="font-size:0.65rem;padding:1px 5px;">Bus</span>` : '';
-      const monthCells = CONFIG.months.map(mo => this._renderMonthCell(s, mo, m.fullSum)).join('');
+    if (!isMatrix && cardsEl) {
+      const cardsHtml = chunk.map(s => {
+        const m = this._metricsMap?.get(s.id) || this._getStudentFeeMetrics(s, Store.getPayments(), Store.getClassOverrides(), curIdx);
+        return this._renderStudentCard(s, m, curIdx);
+      }).join('');
+      cardsEl.insertAdjacentHTML('beforeend', cardsHtml);
+    } else if (tbody) {
+      const html = chunk.map(s => {
+        const m = this._metricsMap?.get(s.id) || this._getStudentFeeMetrics(s, Store.getPayments(), Store.getClassOverrides(), curIdx);
+        const dues = m.pending;
+        const normClass = FirebaseService.normalizeClassName(s.className);
+        const isChecked = this.selectedIds.has(s.id);
+        const initials = (s.name || 'ST').trim().split(/\s+/).slice(0, 2).map(w => w[0] || '').join('').toUpperCase() || 'ST';
+        const concLabel = s.concessionType && s.concessionType !== 'NONE'
+          ? `<span class="badge badge-primary" style="font-size:0.65rem;padding:1px 5px;">${this._esc(CONFIG.primaryConcessions[s.concessionType]?.label || s.concessionType)}</span>`
+          : '';
+        const transBadge = s.transportRequired ? `<span class="badge badge-warning" style="font-size:0.65rem;padding:1px 5px;">Bus</span>` : '';
+        const monthCells = CONFIG.months.map(mo => this._renderMonthCell(s, mo, m.fullSum)).join('');
 
-      return `
-        <tr>
-          <td class="col-cb" style="text-align:center;">
-            <input type="checkbox" ${isChecked ? 'checked' : ''} onchange="StudentsModule.handleSelectChange('${s.id}', this.checked)">
-          </td>
-          <td class="col-stu">
-            <div class="student-cell">
-              <div class="avatar">${this._esc(initials)}</div>
-              <div style="min-width:0;">
-                <strong onclick="StudentsModule.openDrawer('${s.id}')" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${this._esc(s.name)}</strong>
-                <span style="display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${this._esc(normClass)} · ${this._esc(s.fatherName || '—')}${s.admissionNo ? ` · ${this._esc(s.admissionNo)}` : ''}</span>
-                ${(concLabel || transBadge) ? `<div style="display:flex;flex-wrap:wrap;gap:0.2rem;margin-top:2px;">${concLabel}${transBadge}</div>` : ''}
-              </div>
-            </div>
-          </td>
-          <td class="col-due tabular" style="text-align:right;">
-            <strong class="${dues > 0 ? 'text-danger' : 'text-success'}">${dues > 0 ? `₹${dues.toLocaleString('en-IN')}` : 'Clear'}</strong>
-          </td>
-          ${monthCells}
-          <td class="col-action" style="text-align:right;white-space:nowrap;">
-            <div style="display:inline-flex;gap:0.22rem;align-items:center;">
-              <button type="button" class="btn btn-xs btn-primary" onclick="App.openCollectFeeModal('${s.id}')">Collect</button>
-              <div class="action-menu-wrap">
-                <button type="button" class="btn btn-xs btn-secondary" onclick="StudentsModule.toggleActionMenu(event, '${s.id}')">⋮</button>
-                <div class="action-menu" id="stu-menu-${s.id}">
-                  <button type="button" onclick="StudentsModule.openDrawer('${s.id}')">View Ledger</button>
-                  <button type="button" onclick="StudentsModule.openEditModal('${s.id}')">Edit Profile</button>
-                  <button type="button" onclick="StudentsModule.openDiscountModal('${s.id}')">Discounts & Waivers</button>
-                  <button type="button" onclick="StudentsModule.openTransportEditModal('${s.id}')">Transport Setup</button>
-                  ${dues > 0 ? `<button type="button" onclick="WhatsAppModule.openReminderPreview('${s.id}')" class="text-success">WhatsApp Reminder</button>` : ''}
-                  <hr>
-                  <button type="button" class="danger" onclick="StudentsModule.moveToRecycleBin('${s.id}')">Move to Trash</button>
+        return `
+          <tr>
+            <td class="col-cb" style="text-align:center;">
+              <input type="checkbox" ${isChecked ? 'checked' : ''} onchange="StudentsModule.handleSelectChange('${s.id}', this.checked)">
+            </td>
+            <td class="col-stu">
+              <div class="student-cell">
+                <div class="avatar">${this._esc(initials)}</div>
+                <div style="min-width:0;">
+                  <strong onclick="StudentsModule.openDrawer('${s.id}')" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${this._esc(s.name)}</strong>
+                  <span style="display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${this._esc(normClass)} · ${this._esc(s.fatherName || '—')}${s.admissionNo ? ` · ${this._esc(s.admissionNo)}` : ''}</span>
+                  ${(concLabel || transBadge) ? `<div style="display:flex;flex-wrap:wrap;gap:0.2rem;margin-top:2px;">${concLabel}${transBadge}</div>` : ''}
                 </div>
               </div>
-            </div>
-          </td>
-        </tr>
-      `;
-    }).join('');
+            </td>
+            <td class="col-due tabular" style="text-align:right;">
+              <strong class="${dues > 0 ? 'text-danger' : 'text-success'}">${dues > 0 ? `₹${dues.toLocaleString('en-IN')}` : 'Clear'}</strong>
+            </td>
+            ${monthCells}
+            <td class="col-action" style="text-align:right;white-space:nowrap;">
+              <div style="display:inline-flex;gap:0.22rem;align-items:center;">
+                <button type="button" class="btn btn-xs btn-primary" onclick="App.openCollectFeeModal('${s.id}')">Collect</button>
+                <div class="action-menu-wrap">
+                  <button type="button" class="btn btn-xs btn-secondary" onclick="StudentsModule.toggleActionMenu(event, '${s.id}')">⋮</button>
+                  <div class="action-menu" id="stu-menu-${s.id}">
+                    <button type="button" onclick="StudentsModule.openDrawer('${s.id}')">View Ledger</button>
+                    <button type="button" onclick="StudentsModule.openEditModal('${s.id}')">Edit Profile</button>
+                    <button type="button" onclick="StudentsModule.openDiscountModal('${s.id}')">Discounts & Waivers</button>
+                    <button type="button" onclick="StudentsModule.openTransportEditModal('${s.id}')">Transport Setup</button>
+                    ${dues > 0 ? `<button type="button" onclick="WhatsAppModule.openReminderPreview('${s.id}')" class="text-success">WhatsApp Reminder</button>` : ''}
+                    <hr>
+                    <button type="button" class="danger" onclick="StudentsModule.moveToRecycleBin('${s.id}')">Move to Trash</button>
+                  </div>
+                </div>
+              </div>
+            </td>
+          </tr>
+        `;
+      }).join('');
+      tbody.insertAdjacentHTML('beforeend', html);
+    }
 
-    tbody.insertAdjacentHTML('beforeend', html);
     this.lazyState.renderedCount += chunk.length;
 
     if (ind) {

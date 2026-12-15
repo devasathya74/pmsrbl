@@ -19,7 +19,8 @@ const DashboardChartsModule = {
     const classOverrides = Store.getClassOverrides();
 
     const monthLabels = CONFIG.months.map(m => m.name.substring(0, 3));
-    const monthCollectedData = new Array(12).fill(0);
+    const schoolCollectedData = new Array(12).fill(0);
+    const transportCollectedData = new Array(12).fill(0);
     const monthPendingData = new Array(12).fill(0);
 
     // Pre-calculate student ledgers once (O(N) instead of 12*O(N))
@@ -33,12 +34,14 @@ const DashboardChartsModule = {
 
     CONFIG.months.forEach((m, idx) => {
       payments.forEach(p => {
-        if (p.status === 'REVERSED') return;
+        if (!FeeEngine.isCoreFeePayment(p)) return;
         const fType = String(p.feeType || 'MONTHLY').toUpperCase();
         if (fType !== 'MONTHLY' && fType !== 'TRANSPORT') return;
         const pKey = String(p.monthKey || p.month || '').trim().toUpperCase();
         if (pKey === m.key || pKey === m.name.toUpperCase().substring(0, 3)) {
-          monthCollectedData[idx] += Number(p.amount) || 0;
+          const amt = Number(p.amount) || 0;
+          if (fType === 'TRANSPORT') transportCollectedData[idx] += amt;
+          else schoolCollectedData[idx] += amt;
         }
       });
 
@@ -66,17 +69,24 @@ const DashboardChartsModule = {
           labels: monthLabels,
           datasets: [
             {
-              label: 'Collected (₹)',
-              data: monthCollectedData,
-              backgroundColor: isDark ? 'rgba(50,201,138,0.75)' : 'rgba(5,150,105,0.82)',
-              borderRadius: 5,
+              label: 'School Fee (₹)',
+              data: schoolCollectedData,
+              backgroundColor: isDark ? 'rgba(50,201,138,0.8)' : 'rgba(5,150,105,0.85)',
+              borderRadius: 4,
+              borderSkipped: false
+            },
+            {
+              label: 'Transport Fee (₹)',
+              data: transportCollectedData,
+              backgroundColor: isDark ? 'rgba(56,189,248,0.8)' : 'rgba(2,132,199,0.85)',
+              borderRadius: 4,
               borderSkipped: false
             },
             {
               label: 'Pending Dues (₹)',
               data: monthPendingData,
               backgroundColor: isDark ? 'rgba(239,98,98,0.65)' : 'rgba(220,38,38,0.72)',
-              borderRadius: 5,
+              borderRadius: 4,
               borderSkipped: false
             }
           ]

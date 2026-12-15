@@ -32,12 +32,16 @@ const ReportsModule = {
           const str = typeof p.createdAt === 'string' ? p.createdAt : String(p.createdAt);
           return str.startsWith(todayStr);
         });
-        const totalAmount = dailyPayments.reduce((sum, p) => sum + (Number(p.amount) || 0), 0);
+        const totals = FeeEngine.splitCollectionTotals(dailyPayments);
 
         html = `
           <div class="card-header">
             <h3 class="card-title">Daily Fee Collection (${todayStr})</h3>
-            <span class="badge badge-success">Today: ₹${totalAmount.toLocaleString('en-IN')}</span>
+            <div style="display:flex;gap:0.4rem;flex-wrap:wrap;">
+              <span class="badge badge-success">School: ₹${totals.school.toLocaleString('en-IN')}</span>
+              <span class="badge badge-warning">Transport: ₹${totals.transport.toLocaleString('en-IN')}</span>
+              <span class="badge badge-primary">Total Today: ₹${totals.total.toLocaleString('en-IN')}</span>
+            </div>
           </div>
           <div class="table-container">
             <table class="data-table">
@@ -131,26 +135,38 @@ const ReportsModule = {
           const classStudents = students.filter(s => FirebaseService.normalizeClassName(s.className) === c.name);
           let paidCount = 0;
           let pendingTotal = 0;
+          const stuIds = new Set();
 
           classStudents.forEach(s => {
+            stuIds.add(s.id);
             const sum = FeeEngine.calculateStudentFee(s, payments, classOverrides, [], currentMonthIdx);
             if (sum.totalPendingAmount === 0) paidCount++;
             pendingTotal += sum.totalPendingAmount;
           });
 
+          const clsTotals = FeeEngine.splitCollectionTotals(payments.filter(p => stuIds.has(p.studentId)));
           return {
             className: c.name,
             totalStudents: classStudents.length,
             paidStudents: paidCount,
             defaultersCount: classStudents.length - paidCount,
+            schoolCollected: clsTotals.school,
+            transportCollected: clsTotals.transport,
+            totalCollected: clsTotals.total,
             pendingTotal
           };
         });
 
         const curMonth = FeeEngine.getCurrentSessionMonth();
+        const grandTotals = FeeEngine.splitCollectionTotals(payments);
         html = `
           <div class="card-header">
-            <h3 class="card-title">Class-Wise Pending Dues (Up to ${curMonth.name})</h3>
+            <h3 class="card-title">Class-Wise Collection &amp; Dues (Up to ${curMonth.name})</h3>
+            <div style="display:flex;gap:0.4rem;flex-wrap:wrap;">
+              <span class="badge badge-success">School: ₹${grandTotals.school.toLocaleString('en-IN')}</span>
+              <span class="badge badge-warning">Transport: ₹${grandTotals.transport.toLocaleString('en-IN')}</span>
+              <span class="badge badge-primary">Total: ₹${grandTotals.total.toLocaleString('en-IN')}</span>
+            </div>
           </div>
           <div class="table-container">
             <table class="data-table">
@@ -160,6 +176,9 @@ const ReportsModule = {
                   <th>Students</th>
                   <th>Clear</th>
                   <th>Pending</th>
+                  <th style="text-align:right;">School Fee</th>
+                  <th style="text-align:right;">Transport Fee</th>
+                  <th style="text-align:right;">Total Collected</th>
                   <th style="text-align:right;">Total Due</th>
                 </tr>
               </thead>
@@ -170,6 +189,9 @@ const ReportsModule = {
                     <td>${cs.totalStudents}</td>
                     <td><span class="badge badge-success">${cs.paidStudents}</span></td>
                     <td><span class="badge badge-danger">${cs.defaultersCount}</span></td>
+                    <td style="text-align:right;"><strong class="text-success">₹${cs.schoolCollected.toLocaleString('en-IN')}</strong></td>
+                    <td style="text-align:right;"><strong class="text-info">₹${cs.transportCollected.toLocaleString('en-IN')}</strong></td>
+                    <td style="text-align:right;"><strong>₹${cs.totalCollected.toLocaleString('en-IN')}</strong></td>
                     <td style="text-align:right;"><strong style="color:var(--danger);">₹${cs.pendingTotal.toLocaleString('en-IN')}</strong></td>
                   </tr>
                 `).join('')}
@@ -184,10 +206,16 @@ const ReportsModule = {
         const sortedPayments = [...payments]
           .sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt))
           .slice(0, 150);
+        const histTotals = FeeEngine.splitCollectionTotals(payments);
 
         html = `
           <div class="card-header">
             <h3 class="card-title">Payment History Ledger (Latest ${sortedPayments.length})</h3>
+            <div style="display:flex;gap:0.4rem;flex-wrap:wrap;">
+              <span class="badge badge-success">School: ₹${histTotals.school.toLocaleString('en-IN')}</span>
+              <span class="badge badge-warning">Transport: ₹${histTotals.transport.toLocaleString('en-IN')}</span>
+              <span class="badge badge-primary">Total: ₹${histTotals.total.toLocaleString('en-IN')}</span>
+            </div>
           </div>
           <div class="table-container">
             <table class="data-table">

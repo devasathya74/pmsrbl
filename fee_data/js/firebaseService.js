@@ -221,6 +221,14 @@ const FirebaseService = {
         badge.innerHTML = `<span style="display:inline-block;width:6px;height:6px;border-radius:50%;background:#ef4444;margin-right:4px;"></span> ${text}`;
       }
     }
+    const mobileBtn = document.getElementById('mobile-firebase-status-btn');
+    if (mobileBtn) {
+      mobileBtn.classList.toggle('offline', !connected);
+      mobileBtn.title = text || (connected ? 'Firestore Live (Tap to sync)' : 'Offline');
+      mobileBtn.innerHTML = connected
+        ? `<span class="live-pulse-dot"></span>`
+        : `<span style="display:inline-block;width:7px;height:7px;border-radius:50%;background:#ef4444;"></span>`;
+    }
   },
 
   _scheduleViewRefresh(isInitial = false) {

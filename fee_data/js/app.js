@@ -7,6 +7,8 @@ const App = {
   deskSubTab: 'students',
   duesSubTab: 'pending',
   settingsSubTab: 'general',
+  kpiCollapsed: false,
+  collectHeadTab: 'all',
   selectedCollectionStudent: null,
   selectedTuitionMonths: [],
   selectedTransportMonths: [],
@@ -316,25 +318,38 @@ const App = {
     const curMonth = FeeEngine.getCurrentSessionMonth();
 
     const todayStr = new Date().toISOString().split('T')[0];
-    const todayCollection = payments
-      .filter(p => String(p.createdAt || '').startsWith(todayStr))
-      .reduce((sum, p) => sum + (Number(p.amount) || 0), 0);
-    const totalCollection = payments.reduce((sum, p) => sum + (Number(p.amount) || 0), 0);
+    const todayPayments = payments.filter(p => String(p.createdAt || '').startsWith(todayStr));
+    const todayTotals = FeeEngine.splitCollectionTotals(todayPayments);
+    const sessionTotals = FeeEngine.splitCollectionTotals(payments);
 
     let totalPending = 0;
+    let schoolPending = 0;
+    let transportPending = 0;
+    let transportStudentCount = 0;
     const summaryMap = new Map();
     students.forEach(s => {
       const sum = FeeEngine.calculateStudentFee(s, payments, classOverrides, [], curMonthIdx);
       summaryMap.set(s.id, sum);
       totalPending += sum.totalPendingAmount;
+      schoolPending += (sum.monthlyFeePendingTotal + sum.admissionFeePendingTotal);
+      transportPending += sum.transportFeePendingTotal;
+      if (sum.transport?.isAvailed) transportStudentCount++;
     });
 
-    document.getElementById('dashboard-subtitle').textContent = `Session 2026–27 overview (dues calculated up to ${curMonth.name})`;
-    document.getElementById('kpi-pending-label').textContent = `Pending Dues (Till ${curMonth.name.slice(0, 3)})`;
-    document.getElementById('kpi-total-students').textContent = students.length.toLocaleString('en-IN');
-    document.getElementById('kpi-today-collection').textContent = '₹' + todayCollection.toLocaleString('en-IN');
-    document.getElementById('kpi-total-collection').textContent = '₹' + totalCollection.toLocaleString('en-IN');
-    document.getElementById('kpi-total-pending').textContent = '₹' + totalPending.toLocaleString('en-IN');
+    const setTxt = (id, val) => { const el = document.getElementById(id); if (el) el.textContent = val; };
+    setTxt('dashboard-subtitle', `Session 2026–27 · Dues till ${curMonth.name.slice(0, 3)}`);
+    setTxt('kpi-summary-pill', `Today ₹${todayTotals.total.toLocaleString('en-IN')} · ${students.length} Students`);
+    setTxt('kpi-pending-label', `Pending Dues (Till ${curMonth.name.slice(0, 3)})`);
+    setTxt('kpi-total-students', students.length.toLocaleString('en-IN'));
+    setTxt('kpi-transport-students', `${transportStudentCount} on Transport`);
+    setTxt('kpi-school-collection', '₹' + sessionTotals.school.toLocaleString('en-IN'));
+    setTxt('kpi-school-today', `Today: ₹${todayTotals.school.toLocaleString('en-IN')}`);
+    setTxt('kpi-transport-collection', '₹' + sessionTotals.transport.toLocaleString('en-IN'));
+    setTxt('kpi-transport-today', `Today: ₹${todayTotals.transport.toLocaleString('en-IN')}`);
+    setTxt('kpi-total-collection', '₹' + sessionTotals.total.toLocaleString('en-IN'));
+    setTxt('kpi-today-collection', `Today: ₹${todayTotals.total.toLocaleString('en-IN')}`);
+    setTxt('kpi-total-pending', '₹' + totalPending.toLocaleString('en-IN'));
+    setTxt('kpi-pending-split', `School: ₹${schoolPending.toLocaleString('en-IN')} · Bus: ₹${transportPending.toLocaleString('en-IN')}`);
 
     // Recent Payments
     const recentEl = document.getElementById('dashboard-recent-payments');
@@ -348,14 +363,19 @@ const App = {
       } else {
         recentEl.innerHTML = recent.map(p => {
           const s = Store.getStudentById(p.studentId);
+          const isTrans = FeeEngine.isTransportPayment(p);
+          const headLabel = isTrans ? 'Transport Fee' : (String(p.feeType || '').toUpperCase() === 'ADMISSION' ? 'School Admission' : 'School Tuition');
           return `
             <div class="recent-pay-item">
               <div>
                 <strong>${StudentsModule._esc(s ? s.name : 'Student')}</strong>
-                <div style="font-size:0.74rem;color:var(--text-muted);">${StudentsModule._esc(p.feeType)} ${p.monthKey ? `(${p.monthKey})` : ''} · ${StudentsModule._esc(p.paymentMode)}</div>
+                <div style="font-size:0.74rem;color:var(--text-muted);">
+                  <span class="badge ${isTrans ? 'badge-warning' : 'badge-success'}" style="font-size:0.65rem;padding:1px 5px;">${headLabel}</span>
+                  ${p.monthKey ? `(${StudentsModule._esc(p.monthKey)})` : ''} · ${StudentsModule._esc(p.paymentMode)}
+                </div>
               </div>
               <div style="text-align:right;">
-                <strong class="text-success">₹${Number(p.amount || 0).toLocaleString('en-IN')}</strong>
+                <strong class="${isTrans ? 'text-info' : 'text-success'} tabular">₹${Number(p.amount || 0).toLocaleString('en-IN')}</strong>
                 <div style="font-size:0.72rem;color:var(--text-muted);">${new Date(p.createdAt).toLocaleDateString('en-IN')}</div>
               </div>
             </div>
@@ -364,36 +384,58 @@ const App = {
       }
     }
 
-    // Class Summary Table
+    // Class Summary Table (School vs Transport vs Total Collected)
     const tbody = document.getElementById('dashboard-class-summary-tbody');
     if (tbody) {
+      let grandStu = 0, grandPaid = 0, grandSchool = 0, grandTrans = 0, grandPend = 0;
       const rows = CONFIG.classes.map(c => {
         const clsStudents = students.filter(s => FirebaseService.normalizeClassName(s.className) === c.name);
         if (clsStudents.length === 0) return '';
-        let paidCnt = 0, pendingSum = 0, collectedSum = 0;
+        let paidCnt = 0, pendingSum = 0;
+        const clsStuIds = new Set();
 
         clsStudents.forEach(s => {
+          clsStuIds.add(s.id);
           const sum = summaryMap.get(s.id);
           if (sum && sum.totalPendingAmount === 0) paidCnt++;
           if (sum) pendingSum += sum.totalPendingAmount;
-          collectedSum += payments
-            .filter(p => p.studentId === s.id)
-            .reduce((acc, p) => acc + (Number(p.amount) || 0), 0);
         });
+
+        const clsTotals = FeeEngine.splitCollectionTotals(payments.filter(p => clsStuIds.has(p.studentId)));
+        grandStu += clsStudents.length;
+        grandPaid += paidCnt;
+        grandSchool += clsTotals.school;
+        grandTrans += clsTotals.transport;
+        grandPend += pendingSum;
 
         return `
           <tr>
             <td><strong>${c.name}</strong></td>
-            <td>${clsStudents.length}</td>
-            <td><span class="badge badge-success">${paidCnt}</span></td>
-            <td><span class="badge badge-danger">${clsStudents.length - paidCnt}</span></td>
-            <td style="text-align:right;">₹${collectedSum.toLocaleString('en-IN')}</td>
-            <td style="text-align:right;"><strong class="${pendingSum > 0 ? 'text-danger' : 'text-success'}">₹${pendingSum.toLocaleString('en-IN')}</strong></td>
+            <td class="tabular">${clsStudents.length}</td>
+            <td><span class="badge badge-success tabular">${paidCnt}</span></td>
+            <td><span class="badge badge-danger tabular">${clsStudents.length - paidCnt}</span></td>
+            <td class="tabular text-success" style="text-align:right;font-weight:700;">₹${clsTotals.school.toLocaleString('en-IN')}</td>
+            <td class="tabular text-info" style="text-align:right;font-weight:700;">₹${clsTotals.transport.toLocaleString('en-IN')}</td>
+            <td class="tabular" style="text-align:right;font-weight:800;">₹${clsTotals.total.toLocaleString('en-IN')}</td>
+            <td class="tabular" style="text-align:right;"><strong class="${pendingSum > 0 ? 'text-danger' : 'text-success'}">₹${pendingSum.toLocaleString('en-IN')}</strong></td>
           </tr>
         `;
       }).filter(Boolean).join('');
 
-      tbody.innerHTML = rows || `<tr><td colspan="6" style="text-align:center;padding:1.5rem;color:var(--text-muted);">No student records loaded yet.</td></tr>`;
+      const totalRow = rows ? `
+        <tr style="background:var(--surface-2);font-weight:800;border-top:2px solid var(--border);">
+          <td>Total</td>
+          <td class="tabular">${grandStu}</td>
+          <td class="tabular text-success">${grandPaid}</td>
+          <td class="tabular text-danger">${grandStu - grandPaid}</td>
+          <td class="tabular text-success" style="text-align:right;">₹${grandSchool.toLocaleString('en-IN')}</td>
+          <td class="tabular text-info" style="text-align:right;">₹${grandTrans.toLocaleString('en-IN')}</td>
+          <td class="tabular" style="text-align:right;">₹${(grandSchool + grandTrans).toLocaleString('en-IN')}</td>
+          <td class="tabular text-danger" style="text-align:right;">₹${grandPend.toLocaleString('en-IN')}</td>
+        </tr>
+      ` : '';
+
+      tbody.innerHTML = (rows + totalRow) || `<tr><td colspan="8" style="text-align:center;padding:1.5rem;color:var(--text-muted);">No student records loaded yet.</td></tr>`;
     }
 
     if (this.deskSubTab === 'analytics' && typeof DashboardChartsModule !== 'undefined') {
@@ -404,6 +446,35 @@ const App = {
   openReportsTab() {
     this.switchView('settings', true);
     this.switchSettingsSubTab('reports');
+  },
+
+  toggleKpiCollapse() {
+    this.kpiCollapsed = !this.kpiCollapsed;
+    const wrap = document.getElementById('kpi-grid-wrap');
+    const btn = document.getElementById('kpi-collapse-btn');
+    if (wrap) wrap.style.display = this.kpiCollapsed ? 'none' : 'block';
+    if (btn) btn.textContent = this.kpiCollapsed ? 'Show ▾' : 'Hide ▴';
+  },
+
+  openToolsModal() {
+    document.getElementById('desk-tools-modal')?.classList.add('active');
+  },
+
+  closeToolsModal() {
+    document.getElementById('desk-tools-modal')?.classList.remove('active');
+  },
+
+  setCollectHeadTab(tab) {
+    this.collectHeadTab = ['tuition', 'transport', 'admission'].includes(tab) ? tab : 'all';
+    document.querySelectorAll('#collect-head-tabs .pill-switch-btn').forEach(btn => {
+      btn.classList.toggle('active', btn.dataset.head === this.collectHeadTab);
+    });
+    const tWrap = document.getElementById('collect-tuition-wrap');
+    const trWrap = document.getElementById('collection-transport-section');
+    const aWrap = document.getElementById('collect-admission-wrap');
+    if (tWrap) tWrap.style.display = (this.collectHeadTab === 'all' || this.collectHeadTab === 'tuition') ? 'block' : 'none';
+    if (trWrap) trWrap.style.display = (this.collectHeadTab === 'all' || this.collectHeadTab === 'transport') ? 'block' : 'none';
+    if (aWrap) aWrap.style.display = (this.collectHeadTab === 'all' || this.collectHeadTab === 'admission') ? 'block' : 'none';
   },
 
   // ===== 2. COLLECT FEE POPUP WORKSTATION =====
@@ -444,6 +515,7 @@ const App = {
       this.selectStudentForCollection(this.selectedCollectionStudent.id, false);
     }
 
+    this.setCollectHeadTab(feeScope === 'tuition' ? 'tuition' : (feeScope === 'transport' ? 'transport' : 'all'));
     modal.classList.add('active');
     this.validateReceiptInput();
 
@@ -463,6 +535,7 @@ const App = {
   renderFeeCollection() {
     const emptyEl = document.getElementById('collection-empty-prompt');
     const workEl = document.getElementById('collection-workstation-content');
+    const paybarEl = document.getElementById('collect-sticky-paybar');
 
     if (!this.selectedCollectionStudent) {
       const students = Store.getStudents();
@@ -472,11 +545,13 @@ const App = {
       }
       if (emptyEl) emptyEl.style.display = 'block';
       if (workEl) workEl.style.display = 'none';
+      if (paybarEl) paybarEl.style.display = 'none';
       return;
     }
 
     if (emptyEl) emptyEl.style.display = 'none';
-    if (workEl) workEl.style.display = 'grid';
+    if (workEl) workEl.style.display = 'block';
+    if (paybarEl) paybarEl.style.display = 'flex';
     this.selectStudentForCollection(this.selectedCollectionStudent.id, false);
   },
 
@@ -497,8 +572,10 @@ const App = {
 
     const emptyEl = document.getElementById('collection-empty-prompt');
     const workEl = document.getElementById('collection-workstation-content');
+    const paybarEl = document.getElementById('collect-sticky-paybar');
     if (emptyEl) emptyEl.style.display = 'none';
-    if (workEl) workEl.style.display = 'grid';
+    if (workEl) workEl.style.display = 'block';
+    if (paybarEl) paybarEl.style.display = 'flex';
 
     const payments = Store.getPayments();
     const overrides = Store.getClassOverrides();

@@ -438,13 +438,16 @@ const ReceiptBundleModule = {
 
   _updateSummaryStrip() {
     const target = this._getTargetBundles();
-    const totalAmt = target.reduce((s, g) => s + g.totalAmount, 0);
+    const targetItems = target.flatMap(g => g.items || []);
+    const totals = FeeEngine.splitCollectionTotals(targetItems);
     const uniqueStudents = new Set(target.map(g => g.studentId)).size;
 
     const setEl = (id, val) => { const el = document.getElementById(id); if (el) el.textContent = val; };
     setEl('rb-kpi-count', this.filteredBundles.length);
     setEl('rb-kpi-students', uniqueStudents);
-    setEl('rb-kpi-amount', `₹${totalAmt.toLocaleString('en-IN')}`);
+    setEl('rb-kpi-school', `₹${totals.school.toLocaleString('en-IN')}`);
+    setEl('rb-kpi-transport', `₹${totals.transport.toLocaleString('en-IN')}`);
+    setEl('rb-kpi-amount', `₹${totals.total.toLocaleString('en-IN')}`);
     setEl('rb-kpi-target', this.selectedKeys.size > 0
       ? `${this.selectedKeys.size} Selected`
       : `All Filtered (${this.filteredBundles.length})`);

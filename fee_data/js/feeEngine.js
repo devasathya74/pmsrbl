@@ -116,6 +116,29 @@ const FeeEngine = {
   },
 
   /**
+   * True when a payment record belongs to Transport Fee.
+   */
+  isTransportPayment(p) {
+    if (!this.isCoreFeePayment(p)) return false;
+    return String(p.feeType || '').trim().toUpperCase() === 'TRANSPORT';
+  },
+
+  /**
+   * Split core payments into School Fee (Tuition + Admission), Transport Fee, and Combined Total.
+   */
+  splitCollectionTotals(payments = []) {
+    let school = 0;
+    let transport = 0;
+    for (const p of payments) {
+      if (!this.isCoreFeePayment(p)) continue;
+      const amt = Number(p.amount) || 0;
+      if (this.isTransportPayment(p)) transport += amt;
+      else school += amt;
+    }
+    return { school, transport, total: school + transport };
+  },
+
+  /**
    * Determine the fee starting month index (1-12) for a student in the April-March session.
    * Priority: explicit feeStartMonth / lateAdmissionStartMonth -> admissionDate (if within session >= 2026-04-01) -> 1 (April).
    */

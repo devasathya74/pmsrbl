@@ -2,10 +2,11 @@
 <html lang="en" data-theme="light">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
   <title>School Fee Desk — Police Modern School</title>
   <meta name="description" content="Simple, professional school fee collection & ledger portal - Session 2026-27">
-  <link rel="stylesheet" href="css/styles.css">
+  <link rel="stylesheet" href="css/styles.css?v=20261215b">
   <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/jspdf@2.5.1/dist/jspdf.umd.min.js"></script>
@@ -78,7 +79,10 @@
           <strong id="mobile-school-name">Police Modern</strong>
           <span>Fee Desk · 2026–27</span>
         </div>
-        <div style="display:flex;gap:0.4rem;align-items:center;">
+        <div class="mobile-topbar-actions">
+          <button type="button" id="mobile-firebase-status-btn" class="mobile-sync-pill" onclick="FirebaseService.syncNow()" title="Tap to sync cloud data">
+            <span class="live-pulse-dot"></span>
+          </button>
           <button type="button" class="icon-btn" onclick="App.toggleTheme()" aria-label="Toggle Theme" title="Light/Dark Mode">◐</button>
           <button type="button" class="icon-btn" onclick="App.toggleCommandPalette(true)" aria-label="Search">🔍</button>
         </div>
@@ -113,114 +117,139 @@
 
         <!-- 1. UNIFIED FEE DESK -->
         <section id="view-desk" class="view-section active">
-          <div class="page-header">
+          <div class="page-header desk-header-clean">
             <div>
               <h1 class="page-title">Fee Desk</h1>
-              <p class="page-subtitle" id="dashboard-subtitle">Session 2026–27 · 12-month fee matrix & instant collection</p>
+              <p class="page-subtitle" id="dashboard-subtitle">Session 2026–27 · Smart Fee &amp; Transport Ledger</p>
             </div>
             <div class="page-actions">
-              <button type="button" class="btn btn-secondary btn-sm" onclick="App.openReceiptBundles()">🧾 Receipt Bundles</button>
-              <button type="button" class="btn btn-secondary btn-sm" onclick="StudentsModule.exportExcel()">Excel</button>
-              <button type="button" class="btn btn-secondary btn-sm" onclick="ReportsModule.exportRegisterToWord()">Word (.doc)</button>
-              <button type="button" class="btn btn-secondary btn-sm" onclick="ReportsModule.exportRegisterToPDF()">PDF</button>
-              <button type="button" class="btn btn-secondary btn-sm" onclick="StudentsModule.openImportModal()">Import CSV</button>
               <button type="button" class="btn btn-secondary btn-sm" onclick="StudentsModule.openAddModal()">+ Student</button>
-              <button type="button" class="btn btn-primary btn-sm" onclick="App.openCollectFeeModal()">₹ Collect Fee</button>
+              <button type="button" class="btn btn-secondary btn-sm" onclick="App.openToolsModal()">Export &amp; Tools ▾</button>
             </div>
           </div>
 
-          <!-- 4 Compact KPI Cards -->
-          <div class="kpi-grid">
-            <div class="kpi-card">
-              <div class="kpi-meta">
-                <span class="kpi-label">Active Students</span>
-                <strong class="kpi-value tabular" id="kpi-total-students">0</strong>
+          <!-- Collapsible Fintech Collection Summary -->
+          <div class="kpi-summary-shell" id="desk-kpi-section">
+            <div class="kpi-summary-bar" onclick="App.toggleKpiCollapse()">
+              <div style="display:flex;align-items:center;gap:0.5rem;min-width:0;flex-wrap:wrap;">
+                <span class="kpi-summary-title">Collection Summary</span>
+                <span class="kpi-today-pill tabular" id="kpi-summary-pill">Today ₹0 · 0 Students</span>
               </div>
-              <div class="kpi-icon primary">👥</div>
+              <button type="button" class="btn btn-xs btn-secondary" id="kpi-collapse-btn" onclick="event.stopPropagation(); App.toggleKpiCollapse()">Hide ▴</button>
             </div>
-            <div class="kpi-card">
-              <div class="kpi-meta">
-                <span class="kpi-label">Today's Collection</span>
-                <strong class="kpi-value text-success tabular" id="kpi-today-collection">₹0</strong>
+
+            <div id="kpi-grid-wrap">
+              <div class="kpi-grid fintech-kpi-grid">
+                <div class="kpi-card">
+                  <div class="kpi-meta">
+                    <span class="kpi-label">School Fee Collection</span>
+                    <strong class="kpi-value text-success tabular" id="kpi-school-collection">₹0</strong>
+                    <span class="kpi-sub tabular" id="kpi-school-today">Today: ₹0</span>
+                  </div>
+                  <div class="kpi-icon success">🏫</div>
+                </div>
+                <div class="kpi-card">
+                  <div class="kpi-meta">
+                    <span class="kpi-label">Transport Fee Collection</span>
+                    <strong class="kpi-value text-info tabular" id="kpi-transport-collection">₹0</strong>
+                    <span class="kpi-sub tabular" id="kpi-transport-today">Today: ₹0</span>
+                  </div>
+                  <div class="kpi-icon info">🚌</div>
+                </div>
+                <div class="kpi-card kpi-card-total">
+                  <div class="kpi-meta">
+                    <span class="kpi-label">Total Collection</span>
+                    <strong class="kpi-value tabular" id="kpi-total-collection">₹0</strong>
+                    <span class="kpi-sub tabular" id="kpi-today-collection">Today: ₹0</span>
+                  </div>
+                  <div class="kpi-icon primary">₹</div>
+                </div>
+                <div class="kpi-card" style="cursor:pointer;" onclick="App.switchView('dues')" title="View Pending Dues">
+                  <div class="kpi-meta">
+                    <span class="kpi-label" id="kpi-pending-label">Pending Dues</span>
+                    <strong class="kpi-value text-danger tabular" id="kpi-total-pending">₹0</strong>
+                    <span class="kpi-sub tabular" id="kpi-pending-split">School: ₹0 · Bus: ₹0</span>
+                  </div>
+                  <div class="kpi-icon danger">!</div>
+                </div>
               </div>
-              <div class="kpi-icon success">₹</div>
-            </div>
-            <div class="kpi-card">
-              <div class="kpi-meta">
-                <span class="kpi-label">Total Session Collected</span>
-                <strong class="kpi-value tabular" id="kpi-total-collection">₹0</strong>
+              <div class="kpi-meta-strip">
+                <span>Active Students: <strong id="kpi-total-students" class="tabular">0</strong></span>
+                <span class="meta-dot">•</span>
+                <span id="kpi-transport-students" class="tabular">0 on Transport</span>
               </div>
-              <div class="kpi-icon info">✓</div>
-            </div>
-            <div class="kpi-card" style="cursor:pointer;" onclick="App.switchView('dues')" title="View Pending Dues">
-              <div class="kpi-meta">
-                <span class="kpi-label" id="kpi-pending-label">Pending Dues</span>
-                <strong class="kpi-value text-danger tabular" id="kpi-total-pending">₹0</strong>
-              </div>
-              <div class="kpi-icon danger">!</div>
             </div>
           </div>
 
-          <!-- Desk Mode Switcher -->
+          <!-- Clean Desk Mode Switcher -->
           <div class="desk-toolbar">
             <div class="pill-switch">
-              <button type="button" class="pill-switch-btn active" id="desk-tab-students" onclick="App.switchDeskSubTab('students')">12-Month Fee Matrix</button>
-              <button type="button" class="pill-switch-btn" id="desk-tab-analytics" onclick="App.switchDeskSubTab('analytics')">Charts & Class Summary</button>
+              <button type="button" class="pill-switch-btn active" id="desk-tab-students" onclick="App.switchDeskSubTab('students')">Students</button>
+              <button type="button" class="pill-switch-btn" id="desk-tab-analytics" onclick="App.switchDeskSubTab('analytics')">Analytics</button>
             </div>
-            <span class="card-hint">Tap any unpaid month pill or <strong>Collect</strong> to mark fee</span>
+            <div class="pill-switch" id="desk-view-mode-toggle" role="group" aria-label="Student Layout Mode">
+              <button type="button" class="pill-switch-btn active" data-viewmode="cards" onclick="StudentsModule.setViewMode('cards')">Cards</button>
+              <button type="button" class="pill-switch-btn" data-viewmode="matrix" onclick="StudentsModule.setViewMode('matrix')">Matrix</button>
+            </div>
           </div>
 
-          <!-- Sub-panel A: Sticky Filter Bar + Scannable 12-Month Student Matrix -->
+          <!-- Sub-panel A: Compact Search & Filter Strip + Student Cards / Optional Matrix -->
           <div id="desk-panel-students">
-            <div class="card filter-card sticky-filter-bar">
+            <div class="card filter-card sticky-filter-bar fintech-filter-bar">
               <div class="filter-top-row">
-                <!-- Instant Search -->
                 <div class="filter-search">
                   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
-                  <input type="text" id="student-search-input" class="form-control" placeholder="Search Name, Father, ADM#, or Mobile...">
+                  <input type="text" id="student-search-input" class="form-control" placeholder="Search name, father, ADM#, or mobile...">
                 </div>
 
-                <!-- Fee Type Segmented Toggle -->
-                <div class="pill-switch" id="fee-type-filter-toggle" role="group" aria-label="Fee Type Filter">
-                  <button type="button" class="pill-switch-btn active" data-feetype="all" onclick="StudentsModule.setFeeTypeFilter('all')">All Fees</button>
-                  <button type="button" class="pill-switch-btn" data-feetype="tuition" onclick="StudentsModule.setFeeTypeFilter('tuition')">Tuition Fee</button>
-                  <button type="button" class="pill-switch-btn" data-feetype="transport" onclick="StudentsModule.setFeeTypeFilter('transport')">Transport Fee</button>
-                </div>
-
-                <span class="badge badge-secondary tabular" id="student-filter-count">0 Students</span>
+                <select id="student-class-select" class="form-control filter-class-select" onchange="StudentsModule.setClassFilter(this.value)" aria-label="Filter by class">
+                  <option value="all">All Classes (0)</option>
+                </select>
               </div>
 
-              <!-- Class-wise Filter Pills with Live Student Counts -->
-              <div class="filter-subrow">
-                <span class="filter-subrow-label">Class:</span>
+              <!-- Desktop Optional Class Pills (hidden on mobile in favour of crisp dropdown) -->
+              <div class="filter-subrow desktop-class-pills-row">
                 <div class="class-pills-scroll" id="class-filter-pills"></div>
               </div>
 
-              <!-- Payment Status Filter Pills -->
-              <div class="filter-subrow">
-                <span class="filter-subrow-label">Status:</span>
+              <!-- Unified Scrollable Head + Status Chips Strip -->
+              <div class="filter-chips-bar">
+                <div class="pill-switch pill-switch-compact" id="fee-type-filter-toggle" role="group" aria-label="Fee Type Filter">
+                  <button type="button" class="pill-switch-btn active" data-feetype="all" onclick="StudentsModule.setFeeTypeFilter('all')">All</button>
+                  <button type="button" class="pill-switch-btn" data-feetype="tuition" onclick="StudentsModule.setFeeTypeFilter('tuition')">Tuition</button>
+                  <button type="button" class="pill-switch-btn" data-feetype="transport" onclick="StudentsModule.setFeeTypeFilter('transport')">Transport</button>
+                </div>
+
                 <div class="quick-filter-pills" id="student-status-pills" style="margin-top:0;">
                   <button type="button" class="filter-pill active" data-status="all" onclick="StudentsModule.setStatusFilter('all')">All <span id="tab-count-all">0</span></button>
-                  <button type="button" class="filter-pill" data-status="paid" onclick="StudentsModule.setStatusFilter('paid')">Paid <span id="tab-count-paid">0</span></button>
-                  <button type="button" class="filter-pill" data-status="partial" onclick="StudentsModule.setStatusFilter('partial')">Partial <span id="tab-count-partial">0</span></button>
                   <button type="button" class="filter-pill" data-status="pending" onclick="StudentsModule.setStatusFilter('pending')">Pending <span id="tab-count-pending">0</span></button>
+                  <button type="button" class="filter-pill" data-status="partial" onclick="StudentsModule.setStatusFilter('partial')">Partial <span id="tab-count-partial">0</span></button>
+                  <button type="button" class="filter-pill" data-status="paid" onclick="StudentsModule.setStatusFilter('paid')">Paid <span id="tab-count-paid">0</span></button>
+                </div>
+
+                <div class="filter-bar-meta">
+                  <span class="badge badge-secondary tabular" id="student-filter-count">0 Students</span>
+                  <button type="button" class="btn btn-xs btn-secondary" onclick="StudentsModule.toggleSelectAll(StudentsModule.selectedIds.size === 0)">Select All</button>
                 </div>
               </div>
             </div>
 
             <!-- Bulk Action Bar -->
             <div id="students-bulk-action-bar" class="bulk-bar" style="display:none;">
-              <span><strong id="bulk-selected-count">0</strong> students selected</span>
-              <div style="display:flex;gap:0.5rem;flex-wrap:wrap;">
-                <button type="button" class="btn btn-xs btn-primary" onclick="ReceiptBundleModule.openForSelectedStudents()">🧾 Print Receipts</button>
-                <button type="button" class="btn btn-xs btn-whatsapp" onclick="WhatsAppModule.openBulkReminderModal()">WhatsApp Reminder</button>
-                <button type="button" class="btn btn-xs btn-danger" onclick="StudentsModule.bulkMoveToTrash()">Move to Trash</button>
+              <span><strong id="bulk-selected-count">0</strong> selected</span>
+              <div style="display:flex;gap:0.4rem;flex-wrap:wrap;">
+                <button type="button" class="btn btn-xs btn-primary" onclick="ReceiptBundleModule.openForSelectedStudents()">🧾 Receipts</button>
+                <button type="button" class="btn btn-xs btn-whatsapp" onclick="WhatsAppModule.openBulkReminderModal()">WhatsApp</button>
+                <button type="button" class="btn btn-xs btn-danger" onclick="StudentsModule.bulkMoveToTrash()">Trash</button>
                 <button type="button" class="btn btn-xs btn-secondary" onclick="StudentsModule.deselectAll()">Clear</button>
               </div>
             </div>
 
-            <!-- Scannable 12-Month Matrix Table (Free-size, Fit-to-Screen) -->
-            <div class="matrix-card">
+            <!-- Default Clean Fintech Student Cards View -->
+            <div id="students-cards-container" class="student-cards-grid"></div>
+
+            <!-- Optional 12-Month Matrix Table View -->
+            <div class="matrix-card" id="students-matrix-card" style="display:none;">
               <div class="matrix-free-wrap" id="students-table-container">
                 <table class="data-table matrix-table">
                   <thead>
@@ -238,8 +267,8 @@
                   <tbody id="students-table-tbody"></tbody>
                 </table>
               </div>
-              <div id="students-lazy-indicator" class="lazy-footer"></div>
             </div>
+            <div id="students-lazy-indicator" class="lazy-footer"></div>
           </div>
 
           <!-- Sub-panel B: Charts, Recent Payments & Class Summary -->
@@ -277,7 +306,9 @@
                       <th>Students</th>
                       <th>Clear</th>
                       <th>Pending</th>
-                      <th style="text-align:right;">Collected</th>
+                      <th style="text-align:right;">School Fee</th>
+                      <th style="text-align:right;">Transport</th>
+                      <th style="text-align:right;">Total Collected</th>
                       <th style="text-align:right;">Pending Due</th>
                     </tr>
                   </thead>
@@ -465,8 +496,16 @@
               <strong id="rb-kpi-students" class="tabular">0</strong>
             </div>
             <div class="rb-summary-pill">
-              <span>Total Bundle Amount</span>
-              <strong id="rb-kpi-amount" class="text-success tabular">₹0</strong>
+              <span>School Fee</span>
+              <strong id="rb-kpi-school" class="text-success tabular">₹0</strong>
+            </div>
+            <div class="rb-summary-pill">
+              <span>Transport Fee</span>
+              <strong id="rb-kpi-transport" class="text-info tabular">₹0</strong>
+            </div>
+            <div class="rb-summary-pill">
+              <span>Total Amount</span>
+              <strong id="rb-kpi-amount" class="text-primary tabular">₹0</strong>
             </div>
             <div class="rb-summary-pill">
               <span>Bundle Target</span>
@@ -635,15 +674,16 @@
     </div>
   </div>
 
-  <!-- LARGE CENTERED COLLECT FEE POPUP MODAL -->
+  <!-- COLLECT FEE SHEET WITH STICKY BOTTOM PAY BAR -->
   <div class="modal-overlay" id="collect-fee-modal" onclick="if(event.target === this) App.closeCollectFeeModal()">
     <div class="modal-container collect-modal-container">
+      <div class="sheet-drag-handle" aria-hidden="true"></div>
       <div class="modal-header collect-modal-header">
         <div class="collect-modal-title-row">
           <h3 class="modal-title">Collect Fee</h3>
           <div class="collect-modal-search-wrap">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
-            <input type="text" id="collection-quick-search-input" class="collect-modal-search-input" placeholder="Switch or search student (Name, Father, ADM#, Mobile)..." autocomplete="off">
+            <input type="text" id="collection-quick-search-input" class="collect-modal-search-input" placeholder="Switch student (Name, ADM#, Mobile)..." autocomplete="off">
             <div id="collection-search-dropdown" class="search-results-dropdown"></div>
           </div>
         </div>
@@ -656,92 +696,140 @@
           <p>Type student name, father name, admission number, or mobile to load their fee card.</p>
         </div>
 
-        <div id="collection-workstation-content" class="collection-grid">
-          <div class="collection-main">
-            <!-- Compact Student Banner -->
-            <div class="collect-subcard" id="collection-student-card"></div>
+        <div id="collection-workstation-content" class="collect-sheet-body">
+          <!-- Compact Student Banner -->
+          <div class="collect-subcard" id="collection-student-card"></div>
 
-            <!-- Auto-Nil Preview Notice -->
-            <div id="collection-autonil-notice" class="autonil-notice" style="display:none;"></div>
+          <!-- Hidden Balance Target (kept synced with banner for backwards compat) -->
+          <span id="collection-total-due" style="display:none;">₹0</span>
 
-            <!-- Tuition Months Chips -->
-            <div class="collect-subcard">
-              <div class="card-header" style="margin-bottom:0.7rem;">
-                <div>
-                  <h4 class="card-title">Monthly Tuition Fee</h4>
-                  <span class="card-hint" id="collection-tuition-hint">Single-tap months to select or unselect</span>
-                </div>
-                <div style="display:flex;gap:0.35rem;flex-wrap:wrap;">
-                  <button type="button" class="btn btn-xs btn-primary" onclick="App.selectDueUpToCurrentMonth()">Select Due Till Current Month</button>
-                  <button type="button" class="btn btn-xs btn-secondary" onclick="App.selectAllDueMonths()">All Due</button>
-                  <button type="button" class="btn btn-xs btn-secondary" onclick="App.clearMonthSelection()">Clear</button>
-                </div>
-              </div>
-              <div class="month-grid" id="collection-month-grid"></div>
-            </div>
+          <!-- Auto-Nil Preview Notice -->
+          <div id="collection-autonil-notice" class="autonil-notice" style="display:none;"></div>
 
-            <!-- Transport Fee Chips -->
-            <div class="collect-subcard" id="collection-transport-section"></div>
-
-            <!-- Admission Fee -->
-            <div class="collect-subcard">
-              <div class="card-header" style="margin-bottom:0.65rem;">
-                <h4 class="card-title">Admission Fee (One-Time)</h4>
-                <span class="card-hint">Tap if pending to include in receipt</span>
-              </div>
-              <div class="other-fees-grid" id="collection-other-fees-grid"></div>
+          <!-- Head Switcher inside Sheet -->
+          <div class="collect-head-tabs-wrap">
+            <div class="pill-switch" id="collect-head-tabs" role="group" aria-label="Fee Head Tabs">
+              <button type="button" class="pill-switch-btn active" data-head="all" onclick="App.setCollectHeadTab('all')">All Heads</button>
+              <button type="button" class="pill-switch-btn" data-head="tuition" onclick="App.setCollectHeadTab('tuition')">Tuition</button>
+              <button type="button" class="pill-switch-btn" data-head="transport" onclick="App.setCollectHeadTab('transport')">Transport</button>
+              <button type="button" class="pill-switch-btn" data-head="admission" onclick="App.setCollectHeadTab('admission')">Admission</button>
             </div>
           </div>
 
-          <!-- Checkout Panel inside Popup -->
-          <aside class="cashier-dock">
-            <div class="dock-header">
-              <h3>Checkout</h3>
-              <span class="badge badge-primary" id="collection-selected-count-badge">0 Selected</span>
-            </div>
-
-            <!-- Mandatory Receipt Number Field (Top of Dock) -->
-            <div class="receipt-input-box">
-              <label class="form-label" for="collection-receipt-input">Receipt Number (Required) <span class="text-danger">*</span></label>
-              <input type="text" id="collection-receipt-input" class="form-control receipt-no-input" placeholder="Enter Receipt No (e.g. 1045)" autocomplete="off" oninput="App.validateReceiptInput()">
-              <div id="collection-receipt-error" class="inline-error-msg">Receipt number is required to mark fee</div>
-            </div>
-
-            <div class="dock-due-box">
-              <span>Total Session Due</span>
-              <strong class="tabular" id="collection-total-due">₹0</strong>
-            </div>
-
-            <div id="collection-dock-breakdown" class="dock-breakdown">
-              <div class="dock-empty-hint">Select months or fees on the left.</div>
-            </div>
-
-            <div class="dock-form">
-              <div class="form-group">
-                <label class="form-label">Amount Receiving (₹) *</label>
-                <input type="number" id="collection-amount-input" class="form-control amount-input tabular" placeholder="0" min="1">
+          <!-- Tuition Months Chips -->
+          <div class="collect-subcard" id="collect-tuition-wrap">
+            <div class="card-header" style="margin-bottom:0.65rem;">
+              <div>
+                <h4 class="card-title">Monthly Tuition Fee</h4>
+                <span class="card-hint" id="collection-tuition-hint">Tap months to toggle</span>
               </div>
-
-              <div class="form-group">
-                <label class="form-label">Payment Mode</label>
-                <select id="collection-mode-select" class="form-control">
-                  <option value="Cash">Cash</option>
-                  <option value="UPI">UPI / QR</option>
-                  <option value="Bank Transfer">Bank Transfer</option>
-                  <option value="Cheque">Cheque</option>
-                </select>
-              </div>
-
-              <div class="form-group" style="margin-bottom:0;">
-                <label class="form-label">Reference / Note (Optional)</label>
-                <input type="text" id="collection-notes-input" class="form-control" placeholder="e.g. UPI Ref / Remarks">
+              <div style="display:flex;gap:0.35rem;flex-wrap:wrap;">
+                <button type="button" class="btn btn-xs btn-primary" onclick="App.selectDueUpToCurrentMonth()">Due Till Now</button>
+                <button type="button" class="btn btn-xs btn-secondary" onclick="App.selectAllDueMonths()">All Due</button>
+                <button type="button" class="btn btn-xs btn-secondary" onclick="App.clearMonthSelection()">Clear</button>
               </div>
             </div>
+            <div class="month-grid" id="collection-month-grid"></div>
+          </div>
 
-            <button type="button" id="collection-submit-btn" class="btn btn-primary btn-lg" style="width:100%;justify-content:center;" onclick="App.submitFeePayment()" disabled>
-              Confirm & Mark Fee
-            </button>
-          </aside>
+          <!-- Transport Fee Chips -->
+          <div class="collect-subcard" id="collection-transport-section"></div>
+
+          <!-- Admission Fee -->
+          <div class="collect-subcard" id="collect-admission-wrap">
+            <div class="card-header" style="margin-bottom:0.6rem;">
+              <h4 class="card-title">Admission Fee (One-Time)</h4>
+              <span class="card-hint">Tap if pending</span>
+            </div>
+            <div class="other-fees-grid" id="collection-other-fees-grid"></div>
+          </div>
+
+          <!-- Selected Item Breakdown & Optional Notes -->
+          <div class="collect-subcard">
+            <div id="collection-dock-breakdown" class="dock-breakdown" style="margin-bottom:0.6rem;">
+              <div class="dock-empty-hint">Select months or fees above to include in receipt.</div>
+            </div>
+            <input type="text" id="collection-notes-input" class="form-control" placeholder="Optional reference / note (e.g. UPI Ref / Remarks)">
+          </div>
+        </div>
+      </div>
+
+      <!-- STICKY BOTTOM PAY BAR (Always reachable under thumb) -->
+      <div class="collect-paybar" id="collect-sticky-paybar">
+        <div class="paybar-inputs-row">
+          <div class="paybar-field paybar-receipt-field">
+            <label class="paybar-label" for="collection-receipt-input">Receipt No. *</label>
+            <input type="text" id="collection-receipt-input" class="form-control receipt-no-input" placeholder="e.g. 1045" autocomplete="off" oninput="App.validateReceiptInput()">
+            <div id="collection-receipt-error" class="inline-error-msg">Receipt no. required</div>
+          </div>
+
+          <div class="paybar-field paybar-amount-field">
+            <label class="paybar-label" for="collection-amount-input">Amount (₹) *</label>
+            <input type="number" id="collection-amount-input" class="form-control amount-input tabular" placeholder="0" min="1">
+          </div>
+
+          <div class="paybar-field paybar-mode-field">
+            <label class="paybar-label" for="collection-mode-select">Mode</label>
+            <select id="collection-mode-select" class="form-control">
+              <option value="Cash">Cash</option>
+              <option value="UPI">UPI / QR</option>
+              <option value="Bank Transfer">Bank</option>
+              <option value="Cheque">Cheque</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="paybar-cta-row">
+          <div class="paybar-summary-pill">
+            <span class="badge badge-primary" id="collection-selected-count-badge">0 Selected</span>
+          </div>
+          <button type="button" id="collection-submit-btn" class="btn btn-primary btn-lg paybar-submit-btn" onclick="App.submitFeePayment()" disabled>
+            Confirm &amp; Mark Fee
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- EXPORT & TOOLS ACTION SHEET MODAL -->
+  <div class="modal-overlay" id="desk-tools-modal" onclick="if(event.target === this) App.closeToolsModal()">
+    <div class="modal-container" style="max-width:460px;">
+      <div class="modal-header">
+        <h3 class="modal-title">Export &amp; Desk Tools</h3>
+        <button type="button" class="close-btn" onclick="App.closeToolsModal()">&times;</button>
+      </div>
+      <div class="modal-body">
+        <div class="tools-grid">
+          <button type="button" class="tool-tile" onclick="App.closeToolsModal(); App.openReceiptBundles()">
+            <span class="tool-tile-icon">🧾</span>
+            <strong>Receipt Bundles</strong>
+            <small>Batch print / PDF</small>
+          </button>
+          <button type="button" class="tool-tile" onclick="App.closeToolsModal(); StudentsModule.exportExcel()">
+            <span class="tool-tile-icon">📊</span>
+            <strong>Excel / CSV</strong>
+            <small>Full ledger export</small>
+          </button>
+          <button type="button" class="tool-tile" onclick="App.closeToolsModal(); ReportsModule.exportRegisterToWord()">
+            <span class="tool-tile-icon">📄</span>
+            <strong>Word (.doc)</strong>
+            <small>A4 fee register</small>
+          </button>
+          <button type="button" class="tool-tile" onclick="App.closeToolsModal(); ReportsModule.exportRegisterToPDF()">
+            <span class="tool-tile-icon">📕</span>
+            <strong>PDF Register</strong>
+            <small>Filtered register PDF</small>
+          </button>
+          <button type="button" class="tool-tile" onclick="App.closeToolsModal(); StudentsModule.openImportModal()">
+            <span class="tool-tile-icon">📥</span>
+            <strong>Import CSV</strong>
+            <small>Bulk upload students</small>
+          </button>
+          <button type="button" class="tool-tile" onclick="App.closeToolsModal(); StudentsModule.openAddModal()">
+            <span class="tool-tile-icon">➕</span>
+            <strong>Add Student</strong>
+            <small>New admission</small>
+          </button>
         </div>
       </div>
     </div>
@@ -959,8 +1047,8 @@
     <button type="button" class="mobile-nav-item" data-view="receipts" onclick="App.switchView('receipts')">
       <span>🧾</span><small>Receipts</small>
     </button>
-    <button type="button" class="mobile-nav-item" onclick="App.openCollectFeeModal()">
-      <span>₹</span><small>Collect</small>
+    <button type="button" class="mobile-nav-item mobile-nav-fab" onclick="App.openCollectFeeModal()">
+      <span class="fab-circle">+₹</span><small>Collect</small>
     </button>
     <button type="button" class="mobile-nav-item" data-view="dues" onclick="App.switchView('dues')">
       <span>💬</span><small>Dues</small>
@@ -979,16 +1067,16 @@
   <script src="https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore-compat.js"></script>
 
   <!-- App Modules -->
-  <script src="js/env.js"></script>
-  <script src="js/config.js"></script>
-  <script src="js/feeEngine.js"></script>
-  <script src="js/firebaseService.js"></script>
-  <script src="js/store.js"></script>
-  <script src="js/whatsapp.js"></script>
-  <script src="js/pdfReceipt.js"></script>
-  <script src="js/reports.js"></script>
-  <script src="js/dashboardCharts.js"></script>
-  <script src="js/students.js"></script>
-  <script src="js/app.js"></script>
+  <script src="js/env.js?v=20261215b"></script>
+  <script src="js/config.js?v=20261215b"></script>
+  <script src="js/feeEngine.js?v=20261215b"></script>
+  <script src="js/firebaseService.js?v=20261215b"></script>
+  <script src="js/store.js?v=20261215b"></script>
+  <script src="js/whatsapp.js?v=20261215b"></script>
+  <script src="js/pdfReceipt.js?v=20261215b"></script>
+  <script src="js/reports.js?v=20261215b"></script>
+  <script src="js/dashboardCharts.js?v=20261215b"></script>
+  <script src="js/students.js?v=20261215b"></script>
+  <script src="js/app.js?v=20261215b"></script>
 </body>
 </html>

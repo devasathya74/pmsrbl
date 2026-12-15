@@ -22,7 +22,7 @@
     }
   </script>
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" />
-  <link rel="stylesheet" href="css/style.css" />
+  <link rel="stylesheet" href="css/style.css?v=20261215f" />
   <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
 </head>
@@ -52,6 +52,9 @@
         <button type="submit" id="loginBtn"><i class="fa-solid fa-shield-halved"></i> Login Securely</button>
       </form>
       <div id="loginErr"></div>
+      <a href="https://fee-data.vercel.app" style="display:flex;align-items:center;justify-content:center;gap:8px;margin-top:12px;padding:10px 14px;border-radius:10px;background:#eef2ff;color:#3730a3;font-weight:700;font-size:0.86rem;text-decoration:none;border:1px solid #c7d2fe;">
+        <i class="fa-solid fa-vault"></i> Direct Open Fee Portal (fee-data.vercel.app)
+      </a>
     </div>
   </div>
 
@@ -109,15 +112,18 @@
           <button type="button" class="active" onclick="showPanel('dashboard')" id="tab-dashboard">
             <i class="fa-solid fa-chart-pie"></i> Dashboard
           </button>
+          <a href="https://fee-data.vercel.app" id="tab-fee-data" class="nav-tab-link">
+            <i class="fa-solid fa-vault"></i> fee_data
+          </a>
           <button type="button" onclick="showPanel('students')" id="tab-students">
             <i class="fa-solid fa-user-graduate"></i> Students
           </button>
           <button type="button" onclick="showPanel('add-student')" id="tab-add-student">
             <i class="fa-solid fa-user-plus"></i> Add Student
           </button>
-          <button type="button" onclick="showPanel('fee-collect')" id="tab-fee-collect">
+          <a href="https://fee-data.vercel.app" id="tab-fee-collect" class="nav-tab-link">
             <i class="fa-solid fa-indian-rupee-sign"></i> Mark Fee
-          </button>
+          </a>
           <button type="button" onclick="showPanel('fee-history')" id="tab-fee-history">
             <i class="fa-solid fa-clock-rotate-left"></i> Fee History
           </button>
@@ -134,9 +140,6 @@
             <i class="fa-solid fa-trash-can"></i> Recycle Bin
             <span class="nav-count-badge" id="trashCountNav">0</span>
           </button>
-          <a href="https://fee-data.vercel.app" id="tab-fee-data" class="nav-tab-link">
-            <i class="fa-solid fa-vault"></i> Fee Portal (fee_data)
-          </a>
         </nav>
       </div>
     </div>
@@ -186,9 +189,9 @@
             <button type="button" class="btn btn-sm btn-primary" onclick="showPanel('add-student')">
               <i class="fa-solid fa-user-plus"></i> Add Student
             </button>
-            <button type="button" class="btn btn-sm btn-success" onclick="showPanel('fee-collect')">
+            <a href="https://fee-data.vercel.app" class="btn btn-sm btn-success">
               <i class="fa-solid fa-indian-rupee-sign"></i> Mark Fee
-            </button>
+            </a>
             <button type="button" class="btn btn-sm btn-outline" onclick="showPanel('print')">
               <i class="fa-solid fa-print"></i> Print / Export
             </button>
@@ -1131,9 +1134,9 @@
     })();
   </script>
 
-  <script src="js/pms_word_export.js"></script>
-  <script type="module" src="js/script.js"></script>
-  <script src="js/pms_nav_search.js"></script>
+  <script src="js/pms_word_export.js?v=20261215f"></script>
+  <script type="module" src="js/script.js?v=20261215f"></script>
+  <script src="js/pms_nav_search.js?v=20261215f"></script>
 </body>
 
 </html>
